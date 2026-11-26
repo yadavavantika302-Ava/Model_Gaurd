@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reports | ModelGuard</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#17263d;background:#f4f6fa;--line:#e3e8f0;--blue:#3269e8;--muted:#718096}*{box-sizing:border-box}body{margin:0}.top{height:66px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(calc((100vw - 1120px)/2),24px)}.brand{font-weight:800;display:flex;align-items:center;gap:10px}.mark{height:32px;width:32px;border-radius:10px;background:var(--blue);color:#fff;display:grid;place-items:center}.top a{color:var(--blue);text-decoration:none;font-size:12px;font-weight:700}.wrap{width:min(1000px,calc(100% - 36px));margin:44px auto}.eyebrow{font-size:10px;color:var(--blue);font-weight:800;letter-spacing:1.1px}.head h1{font-size:30px;margin:8px 0}.muted{color:var(--muted);font-size:12px;line-height:1.6}.report{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px;margin:12px 0;display:flex;align-items:center;justify-content:space-between;gap:18px}.report h2{font-size:15px;margin:0 0 6px}.meta{display:flex;gap:8px;flex-wrap:wrap;color:#65738a;font-size:11px}.pill{background:#edf3ff;color:#315bbc;border-radius:18px;padding:5px 9px;font-weight:700}.button{display:inline-block;padding:9px 12px;background:var(--blue);border-radius:8px;color:white;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap}.empty{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px}@media(max-width:620px){.report{display:block}.report .button{margin-top:12px}.top{padding:0 18px}}
+</style>
+</head>
+<body><header class="top"><div class="brand"><span class="mark">M</span>ModelGuard</div><a href="{{ url_for('home') }}">← Home</a></header>
+<main class="wrap"><div class="head"><div class="eyebrow">SAVED EVALUATIONS</div><h1>Reports</h1><p class="muted">Saved model checks and reinforcement learning evaluations from this local workspace.</p></div>
+{% if reports %}{% for report in reports %}<article class="report"><div><h2>{{ report.model_name }}</h2><div class="meta"><span class="pill">{{ report.task }}</span><span>{{ report.verdict }}</span><span>{{ report.created_at }}</span><span>{{ report.rows }} rows</span></div></div><a class="button" href="{{ url_for('download_report', run_id=report.run_id) }}">Download report</a></article>{% endfor %}{% else %}<section class="empty"><h2>No saved evaluation reports</h2><p class="muted">Run a model check to create a report.</p><a class="button" href="{{ url_for('check_model') }}">Check a model</a></section>{% endif %}
+</main></body></html>

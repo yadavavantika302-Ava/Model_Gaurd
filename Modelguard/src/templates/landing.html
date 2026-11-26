@@ -1,0 +1,1239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="ModelGuard — Enterprise AI Explainability Platform. Understand why your ML model makes every decision. SHAP, feature importance, image heatmaps, drift detection and more.">
+<meta name="theme-color" content="#0a0f1e">
+<title>ModelGuard — Explainable AI for Every Industry</title>
+<style>
+/* ── RESET & TOKENS ───────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#06091a;--surface:#0d1326;--card:#111828;--border:#1e2b45;
+  --blue:#4f7cff;--blue-bright:#6b96ff;--blue-glow:#4f7cff33;
+  --cyan:#3ec6e0;--green:#2fd6a0;--amber:#f5a623;--red:#f05c5c;
+  --text:#e8edf5;--muted:#7a8ba8;--dim:#3d4f6b;
+  --radius:14px;--radius-sm:9px;
+  font-family:'Inter',system-ui,-apple-system,sans-serif;
+  color:var(--text);background:var(--bg);
+  scroll-behavior:smooth;
+}
+body{min-height:100vh;overflow-x:hidden;}
+a{color:inherit;text-decoration:none;}
+img{max-width:100%;display:block;}
+ul{list-style:none;}
+
+/* ── SCROLLBAR ───────────────────────────────────── */
+::-webkit-scrollbar{width:6px;}
+::-webkit-scrollbar-track{background:var(--surface);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+
+/* ── UTILITY ─────────────────────────────────────── */
+.container{width:min(1180px,100%);margin:0 auto;padding:0 clamp(18px,4vw,70px);}
+.tag{display:inline-block;padding:4px 11px;border-radius:30px;font-size:10px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;}
+.tag.blue{background:#1a2d6e;color:#8db0ff;border:1px solid #2d47a0;}
+.tag.green{background:#0e3328;color:#3fd9a2;border:1px solid #1d5e47;}
+.tag.amber{background:#3a2200;color:#f5b942;border:1px solid #6b4000;}
+.tag.red{background:#3a0e0e;color:#f07070;border:1px solid #6b1f1f;}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border:1px solid var(--border);border-radius:30px;font-size:11px;font-weight:600;color:var(--muted);}
+.section-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--blue-bright);margin-bottom:14px;}
+.section-title{font-size:clamp(26px,4vw,42px);font-weight:800;letter-spacing:-1.2px;line-height:1.15;margin-bottom:16px;}
+.section-sub{font-size:15px;color:var(--muted);line-height:1.6;max-width:580px;}
+.glow-line{height:1px;background:linear-gradient(90deg,transparent,var(--blue),transparent);margin:0;}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;}
+.dot.green{background:var(--green);}
+.dot.blue{background:var(--blue);}
+.dot.amber{background:var(--amber);}
+.dot.red{background:var(--red);}
+
+/* ── BUTTONS ─────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;border:none;transition:.2s;white-space:nowrap;}
+.btn-primary{background:linear-gradient(135deg,#3d6cff,#5a4fff);color:#fff;box-shadow:0 0 28px #4f7cff40;}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 0 40px #4f7cff60;}
+.btn-outline{background:transparent;color:var(--text);border:1px solid var(--border);}
+.btn-outline:hover{background:var(--card);border-color:var(--blue);}
+.btn-ghost{background:transparent;color:var(--muted);font-size:12px;}
+.btn-ghost:hover{color:var(--text);}
+.btn-sm{padding:9px 16px;font-size:12px;border-radius:8px;}
+.btn-lg{padding:16px 32px;font-size:15px;border-radius:12px;}
+
+/* ── NAV ─────────────────────────────────────────── */
+nav.top{position:fixed;top:0;left:0;right:0;z-index:999;padding:0 clamp(18px,4vw,70px);height:66px;display:flex;align-items:center;justify-content:space-between;background:rgba(6,9,26,.85);backdrop-filter:blur(18px);border-bottom:1px solid var(--border);}
+.nav-brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.4px;}
+.nav-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#4f7cff,#3550dd);display:grid;place-items:center;font-size:14px;font-weight:900;color:#fff;box-shadow:0 0 16px #4f7cff50;}
+.nav-links{display:flex;align-items:center;gap:6px;}
+.nav-links a{padding:8px 14px;border-radius:8px;font-size:12px;font-weight:600;color:var(--muted);transition:.15s;}
+.nav-links a:hover{color:var(--text);background:var(--card);}
+.nav-cta{display:flex;align-items:center;gap:10px;}
+.nav-mobile-toggle{display:none;padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--border);color:var(--text);cursor:pointer;font-size:18px;}
+
+/* ── HERO ─────────────────────────────────────────── */
+.hero{position:relative;padding:150px 0 100px;text-align:center;overflow:hidden;}
+.hero::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 60% at 50% -10%,#1a2d6e55,transparent);}
+.hero-bg-grid{position:absolute;inset:0;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:60px 60px;opacity:.18;mask-image:radial-gradient(ellipse 90% 70% at 50% 50%,black,transparent);}
+.hero-content{position:relative;z-index:1;}
+.hero-badge{margin-bottom:24px;}
+.hero h1{font-size:clamp(38px,7vw,76px);font-weight:900;letter-spacing:-2.5px;line-height:1.05;margin-bottom:24px;}
+.hero h1 .accent{background:linear-gradient(135deg,#6b96ff,#8b5cf6,#3ec6e0);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.hero-sub{font-size:clamp(15px,2.2vw,19px);color:var(--muted);max-width:640px;margin:0 auto 40px;line-height:1.65;}
+.hero-cta{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;}
+.hero-stats{display:flex;align-items:center;justify-content:center;gap:40px;margin-top:60px;flex-wrap:wrap;}
+.hero-stat{text-align:center;}
+.hero-stat strong{display:block;font-size:28px;font-weight:900;letter-spacing:-1px;color:var(--text);}
+.hero-stat span{font-size:11px;color:var(--muted);font-weight:600;}
+.hero-sep{width:1px;height:40px;background:var(--border);}
+/* floating cards */
+.hero-cards{position:relative;margin-top:70px;height:280px;pointer-events:none;}
+.floating-card{position:absolute;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;box-shadow:0 20px 60px #000a;font-size:12px;animation:float 6s ease-in-out infinite;}
+.fc-1{left:50%;transform:translateX(-50%);width:420px;top:0;border-color:#2d47a0;box-shadow:0 0 40px #4f7cff18;}
+.fc-2{left:5%;width:200px;top:60px;animation-delay:-2s;}
+.fc-3{right:5%;width:220px;top:60px;animation-delay:-4s;}
+@keyframes float{0%,100%{transform:translateY(0) translateX(var(--tx,0));}50%{transform:translateY(-10px) translateX(var(--tx,0));}}
+.fc-1{--tx:-50%;}
+
+/* ── PROBLEM CARDS ───────────────────────────────── */
+.problems{padding:90px 0;}
+.problem-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:48px;}
+.problem-card{padding:28px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);position:relative;overflow:hidden;transition:.2s;}
+.problem-card:hover{border-color:var(--blue);transform:translateY(-3px);}
+.problem-card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent,var(--blue));}
+.problem-card .icon{font-size:28px;margin-bottom:16px;}
+.problem-card h3{font-size:14px;font-weight:700;margin-bottom:8px;}
+.problem-card p{font-size:12px;color:var(--muted);line-height:1.6;}
+.problem-card .label{margin-top:16px;}
+
+/* ── HOW IT WORKS ────────────────────────────────── */
+.how-it-works{padding:90px 0;border-top:1px solid var(--border);}
+.hiw-layout{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:start;margin-top:50px;}
+.hiw-steps{display:grid;gap:0;}
+.step{display:flex;gap:20px;padding:24px 0;border-bottom:1px solid var(--border);}
+.step:last-child{border-bottom:none;}
+.step-num{flex-shrink:0;width:36px;height:36px;border-radius:50%;border:2px solid var(--blue);display:grid;place-items:center;font-size:12px;font-weight:800;color:var(--blue-bright);position:relative;}
+.step-num::after{content:"";position:absolute;bottom:-100%;left:50%;transform:translateX(-50%);width:1px;height:calc(100% + 24px);background:var(--border);}
+.step:last-child .step-num::after{display:none;}
+.step-content h4{font-size:13px;font-weight:700;margin-bottom:6px;}
+.step-content p{font-size:12px;color:var(--muted);line-height:1.6;}
+.hiw-visual{position:sticky;top:90px;}
+.code-window{background:#070c1a;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:0 30px 80px #000a;}
+.code-bar{padding:12px 16px;background:#0d1326;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+.code-dot{width:10px;height:10px;border-radius:50%;}
+.code-dot:nth-child(1){background:#f05c5c;}
+.code-dot:nth-child(2){background:#f5a623;}
+.code-dot:nth-child(3){background:#2fd6a0;}
+.code-title{margin-left:auto;font-size:10px;color:var(--dim);font-weight:600;}
+.code-body{padding:20px;font-size:11px;font-family:'JetBrains Mono','Fira Code',monospace;line-height:1.75;overflow-x:auto;}
+.c-kw{color:#8b5cf6;}
+.c-str{color:#2fd6a0;}
+.c-num{color:#f5a623;}
+.c-cmt{color:#3d4f6b;}
+.c-fn{color:#4f7cff;}
+.c-cls{color:#3ec6e0;}
+
+/* ── FEATURES ────────────────────────────────────── */
+.features{padding:90px 0;border-top:1px solid var(--border);}
+.features-header{text-align:center;margin-bottom:60px;}
+.features-header .section-sub{margin:0 auto;}
+.feature-tabs{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:40px;}
+.feature-tab{padding:9px 20px;border-radius:30px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid var(--border);color:var(--muted);background:transparent;transition:.15s;}
+.feature-tab.active,.feature-tab:hover{background:var(--blue);color:#fff;border-color:var(--blue);}
+.feature-panels .panel{display:none;}
+.feature-panels .panel.active{display:block;}
+.feature-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;}
+.feature-card{padding:24px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);display:flex;gap:16px;transition:.2s;}
+.feature-card:hover{border-color:var(--blue-bright);}
+.feature-icon{flex-shrink:0;width:42px;height:42px;border-radius:11px;display:grid;place-items:center;font-size:18px;}
+.feature-icon.blue{background:#1a2d6e;color:#6b96ff;}
+.feature-icon.green{background:#0e3328;color:#3fd9a2;}
+.feature-icon.amber{background:#3a2200;color:#f5b942;}
+.feature-icon.purple{background:#2d1b4e;color:#a78bfa;}
+.feature-icon.cyan{background:#0a2e37;color:#3ec6e0;}
+.feature-icon.red{background:#3a0e0e;color:#f07070;}
+.feature-card h4{font-size:13px;font-weight:700;margin-bottom:6px;}
+.feature-card p{font-size:12px;color:var(--muted);line-height:1.55;}
+
+/* ── USE CASES ───────────────────────────────────── */
+.usecases{padding:90px 0;border-top:1px solid var(--border);}
+.usecases-header{text-align:center;margin-bottom:60px;}
+.usecases-header .section-sub{margin:0 auto;}
+.uc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.uc-card{border:1px solid var(--border);border-radius:var(--radius);background:var(--card);overflow:hidden;transition:.2s;}
+.uc-card:hover{transform:translateY(-4px);border-color:var(--accent,var(--blue));box-shadow:0 20px 50px #000a;}
+.uc-banner{height:120px;display:flex;align-items:center;justify-content:center;font-size:48px;position:relative;overflow:hidden;}
+.uc-banner::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,transparent 40%,var(--card));}
+.uc-banner.finance{background:linear-gradient(135deg,#0d1f4d,#1a3a7a);}
+.uc-banner.terrain{background:linear-gradient(135deg,#0d2e1a,#1a5a30);}
+.uc-banner.autonomous{background:linear-gradient(135deg,#2e1a0d,#5a3010);}
+.uc-banner.healthcare{background:linear-gradient(135deg,#2e0d1a,#7a1a3a);}
+.uc-banner.fraud{background:linear-gradient(135deg,#1a0d2e,#4a1a7a);}
+.uc-banner.nlp{background:linear-gradient(135deg,#0d2a2e,#1a5a65);}
+.uc-body{padding:20px 22px 24px;}
+.uc-body h3{font-size:14px;font-weight:700;margin-bottom:8px;}
+.uc-body p{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:14px;}
+.uc-problem{padding:10px 12px;background:#0d1326;border-radius:8px;border-left:3px solid var(--accent,var(--blue));margin-bottom:12px;}
+.uc-problem span{display:block;font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--accent,var(--blue));margin-bottom:4px;}
+.uc-problem p{font-size:11px;color:var(--muted);margin:0;}
+.uc-solution{font-size:11px;color:var(--green);font-weight:600;}
+
+/* ── EXPLAINABILITY DEMO ─────────────────────────── */
+.demo{padding:90px 0;border-top:1px solid var(--border);}
+.demo-layout{display:grid;grid-template-columns:1fr 1.2fr;gap:50px;align-items:center;margin-top:50px;}
+.demo-panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+.demo-topbar{padding:14px 18px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;color:var(--muted);}
+.demo-topbar .dot{margin-right:4px;}
+.demo-body{padding:20px;}
+.shap-row{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.shap-label{font-size:11px;font-weight:600;width:120px;flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.shap-bar-wrap{flex:1;height:12px;background:#0a0f1e;border-radius:6px;overflow:hidden;}
+.shap-bar{height:100%;border-radius:6px;transition:width 1s ease;}
+.shap-bar.pos{background:linear-gradient(90deg,#2fd6a0,#1a9970);}
+.shap-bar.neg{background:linear-gradient(90deg,#f05c5c,#b03a3a);}
+.shap-val{font-size:10px;font-weight:700;width:50px;text-align:right;flex-shrink:0;}
+.shap-val.pos{color:var(--green);}
+.shap-val.neg{color:var(--red);}
+.verdict-box{margin-top:18px;padding:14px;background:#0a0f1e;border-radius:10px;border:1px solid #1e2b45;display:flex;align-items:center;gap:12px;}
+.verdict-icon{font-size:22px;}
+.verdict-text h4{font-size:12px;font-weight:700;margin-bottom:3px;}
+.verdict-text p{font-size:11px;color:var(--muted);}
+.demo-info{}
+.demo-info h2{font-size:clamp(24px,3.5vw,38px);font-weight:800;letter-spacing:-1px;margin-bottom:16px;}
+.demo-info p{font-size:14px;color:var(--muted);line-height:1.65;margin-bottom:20px;}
+.demo-info ul{display:grid;gap:10px;}
+.demo-info li{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--muted);}
+.demo-info li::before{content:"✓";color:var(--green);font-weight:900;flex-shrink:0;margin-top:1px;}
+
+/* ── INDUSTRIES ──────────────────────────────────── */
+.industries{padding:70px 0;border-top:1px solid var(--border);text-align:center;}
+.ind-label{font-size:11px;color:var(--dim);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-bottom:30px;}
+.ind-logos{display:flex;align-items:center;justify-content:center;gap:0;flex-wrap:wrap;}
+.ind-logo{padding:18px 32px;border-right:1px solid var(--border);font-size:12px;font-weight:700;color:var(--dim);transition:.2s;}
+.ind-logo:last-child{border-right:none;}
+.ind-logo:hover{color:var(--muted);}
+
+/* ── METRICS ─────────────────────────────────────── */
+.metrics{padding:90px 0;border-top:1px solid var(--border);}
+.metrics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:48px;}
+.metric-card{padding:28px 24px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);text-align:center;}
+.metric-card strong{display:block;font-size:38px;font-weight:900;letter-spacing:-1.5px;background:linear-gradient(135deg,var(--blue-bright),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:8px;}
+.metric-card span{font-size:12px;color:var(--muted);}
+
+/* ── PRICING / PLANS ─────────────────────────────── */
+.pricing{padding:90px 0;border-top:1px solid var(--border);}
+.pricing-header{text-align:center;margin-bottom:60px;}
+.pricing-header .section-sub{margin:0 auto;}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.plan{padding:30px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);}
+.plan.featured{border-color:var(--blue);position:relative;box-shadow:0 0 50px #4f7cff15;}
+.plan.featured::before{content:"Most Popular";position:absolute;top:-12px;left:50%;transform:translateX(-50%);padding:4px 14px;background:var(--blue);color:#fff;border-radius:20px;font-size:10px;font-weight:700;white-space:nowrap;}
+.plan-name{font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:12px;}
+.plan-price{font-size:36px;font-weight:900;letter-spacing:-1px;margin-bottom:4px;}
+.plan-price sup{font-size:18px;vertical-align:top;margin-top:8px;}
+.plan-price small{font-size:13px;font-weight:400;color:var(--muted);}
+.plan-desc{font-size:12px;color:var(--muted);margin-bottom:24px;padding-bottom:24px;border-bottom:1px solid var(--border);}
+.plan-features{display:grid;gap:10px;margin-bottom:28px;}
+.plan-feature{font-size:12px;display:flex;align-items:flex-start;gap:8px;}
+.plan-feature::before{content:"✓";color:var(--green);font-weight:900;flex-shrink:0;}
+.plan-feature.off::before{content:"✕";color:var(--dim);}
+.plan-feature.off{color:var(--dim);}
+
+/* ── TESTIMONIALS ────────────────────────────────── */
+.testimonials{padding:90px 0;border-top:1px solid var(--border);}
+.testimonials-header{text-align:center;margin-bottom:50px;}
+.testimonials-header .section-sub{margin:0 auto;}
+.testi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.testi-card{padding:26px;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);}
+.stars{color:var(--amber);font-size:13px;margin-bottom:14px;letter-spacing:2px;}
+.testi-text{font-size:13px;line-height:1.65;margin-bottom:20px;}
+.testi-author{display:flex;align-items:center;gap:12px;}
+.testi-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;flex-shrink:0;}
+.testi-name{font-size:12px;font-weight:700;}
+.testi-role{font-size:10px;color:var(--muted);}
+
+/* ── FAQ ─────────────────────────────────────────── */
+.faq{padding:90px 0;border-top:1px solid var(--border);}
+.faq-header{text-align:center;margin-bottom:50px;}
+.faq-list{max-width:720px;margin:0 auto;display:grid;gap:10px;}
+.faq-item{border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--card);overflow:hidden;}
+.faq-q{padding:18px 20px;font-size:13px;font-weight:600;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:14px;}
+.faq-q:hover{color:var(--blue-bright);}
+.faq-toggle{font-size:18px;color:var(--muted);transition:.2s;}
+.faq-a{padding:0 20px;max-height:0;overflow:hidden;font-size:12px;color:var(--muted);line-height:1.7;transition:.3s;}
+.faq-item.open .faq-a{padding:0 20px 18px;max-height:300px;}
+.faq-item.open .faq-toggle{transform:rotate(45deg);color:var(--blue-bright);}
+
+/* ── CTA BANNER ──────────────────────────────────── */
+.cta-banner{padding:90px 0;border-top:1px solid var(--border);}
+.cta-inner{padding:60px;border:1px solid var(--border);border-radius:20px;background:linear-gradient(135deg,#0d1a3d,#111828);text-align:center;position:relative;overflow:hidden;}
+.cta-inner::before{content:"";position:absolute;width:400px;height:400px;border-radius:50%;background:#4f7cff10;filter:blur(80px);top:-100px;left:50%;transform:translateX(-50%);}
+.cta-inner h2{font-size:clamp(28px,5vw,46px);font-weight:900;letter-spacing:-1.5px;margin-bottom:16px;position:relative;}
+.cta-inner p{font-size:15px;color:var(--muted);max-width:520px;margin:0 auto 36px;position:relative;}
+.cta-actions{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;position:relative;}
+
+/* ── FOOTER ──────────────────────────────────────── */
+footer{padding:48px 0 32px;border-top:1px solid var(--border);}
+.footer-top{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:40px;margin-bottom:48px;}
+.footer-brand .nav-brand{margin-bottom:14px;}
+.footer-brand p{font-size:12px;color:var(--muted);line-height:1.6;max-width:280px;}
+.footer-col h5{font-size:10px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);margin-bottom:14px;}
+.footer-col a{display:block;font-size:12px;color:var(--muted);padding:4px 0;transition:.15s;}
+.footer-col a:hover{color:var(--text);}
+.footer-bottom{padding-top:24px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+.footer-bottom p{font-size:11px;color:var(--dim);}
+.footer-badges{display:flex;gap:8px;flex-wrap:wrap;}
+
+/* ── RESPONSIVE ──────────────────────────────────── */
+@media(max-width:1024px){
+  .hiw-layout,.demo-layout{grid-template-columns:1fr;}
+  .hiw-visual{position:static;}
+  .footer-top{grid-template-columns:1fr 1fr;}
+  .metrics-grid{grid-template-columns:repeat(2,1fr);}
+}
+@media(max-width:768px){
+  .nav-links,.nav-cta .btn-outline{display:none;}
+  .nav-mobile-toggle{display:block;}
+  .problem-grid,.uc-grid,.testi-grid,.plans{grid-template-columns:1fr;}
+  .feature-grid{grid-template-columns:1fr;}
+  .hero-cards{display:none;}
+  .hero-sep{display:none;}
+  .footer-top{grid-template-columns:1fr;}
+  .hero-stats{gap:24px;}
+}
+@media(max-width:480px){
+  .metrics-grid{grid-template-columns:1fr 1fr;}
+  .ind-logos{flex-direction:column;}
+  .ind-logo{border-right:none;border-bottom:1px solid var(--border);}
+  .cta-inner{padding:36px 20px;}
+}
+
+/* ── ANIMATIONS ──────────────────────────────────── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(24px);}to{opacity:1;transform:translateY(0);}}
+.anim{opacity:0;animation:fadeUp .6s ease forwards;}
+.anim-d1{animation-delay:.1s;}
+.anim-d2{animation-delay:.2s;}
+.anim-d3{animation-delay:.3s;}
+.anim-d4{animation-delay:.4s;}
+
+/* ── PROGRESS BARS ANIMATE ON LOAD ──── */
+@keyframes growBar{from{width:0;}to{width:var(--w);}}
+.shap-bar{animation:growBar 1.2s .5s ease both;}
+</style>
+</head>
+<body>
+
+<!-- ══ NAVIGATION ══════════════════════════════════════ -->
+<nav class="top" role="navigation" aria-label="Main">
+  <a class="nav-brand" href="#">
+    <span class="nav-logo">M</span>
+    ModelGuard
+  </a>
+  <div class="nav-links">
+    <a href="#problems">Problems We Solve</a>
+    <a href="#features">Features</a>
+    <a href="#usecases">Use Cases</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#faq">FAQ</a>
+  </div>
+  <div class="nav-cta">
+    <a class="btn btn-outline btn-sm" href="{{ url_for('home') }}">Sign In</a>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('home') }}">Launch App →</a>
+  </div>
+  <button class="nav-mobile-toggle" onclick="document.querySelector('.nav-links').style.display='flex'" aria-label="Menu">☰</button>
+</nav>
+
+<!-- ══ HERO ════════════════════════════════════════════ -->
+<section class="hero">
+  <div class="hero-bg-grid" aria-hidden="true"></div>
+  <div class="container">
+    <div class="hero-content">
+      <div class="hero-badge anim">
+        <span class="badge"><span class="dot green"></span>Now supporting Image, Tabular &amp; RL models</span>
+      </div>
+      <h1 class="anim anim-d1">
+        Make Your ML Model<br>
+        <span class="accent">Truly Explainable.</span>
+      </h1>
+      <p class="hero-sub anim anim-d2">
+        Stop wondering <em>why</em> your model denied a loan, misclassified terrain, or braked the autonomous car.
+        ModelGuard surfaces the exact features, weights, and reasoning behind every prediction — in plain language.
+      </p>
+      <div class="hero-cta anim anim-d3">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('home') }}">Start Analyzing Free →</a>
+        <a class="btn btn-outline btn-lg" href="#usecases">See Use Cases</a>
+      </div>
+      <div class="hero-stats anim anim-d4">
+        <div class="hero-stat"><strong>12+</strong><span>XAI Methods</span></div>
+        <div class="hero-sep"></div>
+        <div class="hero-stat"><strong>6</strong><span>Model Types</span></div>
+        <div class="hero-sep"></div>
+        <div class="hero-stat"><strong>100%</strong><span>Local &amp; Private</span></div>
+        <div class="hero-sep"></div>
+        <div class="hero-stat"><strong>GDPR</strong><span>Ready</span></div>
+      </div>
+    </div>
+
+    <!-- floating demo cards -->
+    <div class="hero-cards" aria-hidden="true">
+      <div class="floating-card fc-1">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+          <span class="dot blue"></span>
+          <span style="font-size:10px;font-weight:700;color:var(--muted)">LOAN APPLICATION #48291 — REJECTED</span>
+          <span class="tag red" style="margin-left:auto;">High Risk</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">Top rejection reasons (SHAP values):</div>
+        <div class="shap-row"><span class="shap-label">Debt-to-Income</span><div class="shap-bar-wrap"><div class="shap-bar neg" style="--w:82%;width:82%"></div></div><span class="shap-val neg">−0.42</span></div>
+        <div class="shap-row"><span class="shap-label">Employment Months</span><div class="shap-bar-wrap"><div class="shap-bar neg" style="--w:58%;width:58%"></div></div><span class="shap-val neg">−0.28</span></div>
+        <div class="shap-row"><span class="shap-label">Credit Score</span><div class="shap-bar-wrap"><div class="shap-bar pos" style="--w:35%;width:35%"></div></div><span class="shap-val pos">+0.17</span></div>
+      </div>
+      <div class="floating-card fc-2">
+        <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:10px;">Terrain Model</div>
+        <div style="font-size:11px;margin-bottom:8px;">🌾 Prediction: <strong>Grass</strong></div>
+        <div style="font-size:10px;color:var(--muted);">Drove by: <span style="color:var(--green)">texture 68%</span></div>
+        <div style="font-size:10px;color:var(--muted);">colour 22% · shape 10%</div>
+      </div>
+      <div class="floating-card fc-3">
+        <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-bottom:10px;">Autonomous Car</div>
+        <div style="font-size:11px;margin-bottom:8px;">🛑 Stop triggered</div>
+        <div style="font-size:10px;color:var(--muted);">Object: <span style="color:var(--amber)">Pedestrian 94%</span></div>
+        <div style="font-size:10px;color:var(--muted);">Confidence · Region map →</div>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="glow-line"></div>
+
+<!-- ══ INDUSTRIES ══════════════════════════════════════ -->
+<section class="industries">
+  <div class="container">
+    <div class="ind-label">Trusted across industries</div>
+    <div class="ind-logos">
+      <div class="ind-logo">🏦 Banking &amp; Finance</div>
+      <div class="ind-logo">🏥 Healthcare</div>
+      <div class="ind-logo">🚗 Autonomous Vehicles</div>
+      <div class="ind-logo">🛰 Remote Sensing</div>
+      <div class="ind-logo">🔒 Fraud Detection</div>
+      <div class="ind-logo">🤖 AI Research</div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ THE PROBLEM ════════════════════════════════════= -->
+<section class="problems" id="problems">
+  <div class="container">
+    <div class="section-eyebrow">The Problem</div>
+    <h2 class="section-title">ML Models Are Black Boxes.<br>Until Now.</h2>
+    <p class="section-sub">Every day, critical decisions — loan approvals, medical diagnoses, navigation choices — are made by models nobody understands. That's not just a technical problem. It's a trust, compliance, and human-rights problem.</p>
+
+    <div class="problem-grid">
+      <div class="problem-card" style="--accent:#f05c5c;">
+        <div class="icon">🏦</div>
+        <h3>Loan Rejection Mystery</h3>
+        <p>A bank's ML model rejects your loan application. No reason given. Which parameter caused it — income, credit score, employment gap? The applicant has no idea, and the bank can't explain it.</p>
+        <span class="tag red label">Fairness &amp; Compliance</span>
+      </div>
+      <div class="problem-card" style="--accent:#2fd6a0;">
+        <div class="icon">🛰</div>
+        <h3>Terrain Classification</h3>
+        <p>A terrain classifier predicts "Road" — but did it use texture, colour, elevation, or shape cues? Without this, engineers can't trust the model in deployment, and regulators can't approve it.</p>
+        <span class="tag green label">Model Reliability</span>
+      </div>
+      <div class="problem-card" style="--accent:#f5a623;">
+        <div class="icon">🚗</div>
+        <h3>Autonomous Vehicle Stops</h3>
+        <p>Your self-driving car's AI suddenly stops. What did it detect — a pedestrian, a shadow, a glare? Without explainability, debugging safety-critical edge cases is guesswork.</p>
+        <span class="tag amber label">Safety &amp; Audit</span>
+      </div>
+      <div class="problem-card" style="--accent:#8b5cf6;">
+        <div class="icon">🏥</div>
+        <h3>Medical Misdiagnosis Risk</h3>
+        <p>A diagnostic model flags a patient as high-risk for cancer. The doctor needs to know if it was the scan texture, lab values, or age — to validate the prediction or override it responsibly.</p>
+        <span class="tag blue label">Clinical Trust</span>
+      </div>
+      <div class="problem-card" style="--accent:#3ec6e0;">
+        <div class="icon">🔒</div>
+        <h3>Fraud Alert False Positives</h3>
+        <p>A fraud model blocks a legitimate payment. The customer is furious. The model says "fraud" — but which transaction signal triggered it? Banks need this for dispute resolution.</p>
+        <span class="tag blue label">Customer Experience</span>
+      </div>
+      <div class="problem-card" style="--accent:#f07070;">
+        <div class="icon">⚖️</div>
+        <h3>Regulatory Non-Compliance</h3>
+        <p>EU AI Act, GDPR Article 22, and US Fair Credit require that automated decisions be explainable. Companies using opaque ML models face massive fines and reputational damage.</p>
+        <span class="tag red label">Legal Obligation</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ HOW IT WORKS ════════════════════════════════════ -->
+<section class="how-it-works" id="how-it-works">
+  <div class="container">
+    <div class="section-eyebrow">How It Works</div>
+    <h2 class="section-title">From Black Box to<br>Full Transparency in Minutes.</h2>
+    <div class="hiw-layout">
+      <div class="hiw-steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-content">
+            <h4>Upload Your Model</h4>
+            <p>Upload any trained model — scikit-learn, ONNX, TFLite, or Keras. ModelGuard auto-detects the type, task (classification / regression / clustering), framework, and architecture.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-content">
+            <h4>Provide Input Data</h4>
+            <p>Upload your CSV dataset or a single input row. For image models, upload a JPG/PNG. ModelGuard validates features, shapes, and types against your model's expected inputs.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-content">
+            <h4>Run Explainability Analysis</h4>
+            <p>ModelGuard runs SHAP permutation values, native feature importance, one-feature-at-a-time sensitivity, occlusion maps (images), and drift detection — all automatically.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-content">
+            <h4>Read Plain-Language Explanations</h4>
+            <p>Every prediction comes with a human-readable explanation: which features mattered most, in what direction, and by how much. No PhD in ML required.</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">5</div>
+          <div class="step-content">
+            <h4>Export Reports</h4>
+            <p>Download full reliability reports in JSON and plain-text format, shareable with regulators, auditors, or stakeholders. All data stays local — nothing is sent to external servers.</p>
+          </div>
+        </div>
+      </div>
+      <div class="hiw-visual">
+        <div class="code-window">
+          <div class="code-bar">
+            <div class="code-dot"></div><div class="code-dot"></div><div class="code-dot"></div>
+            <span class="code-title">modelguard_explanation.json</span>
+          </div>
+          <div class="code-body">
+<span class="c-cmt">// 🏦 Loan Application Explanation</span>
+{
+  <span class="c-str">"prediction"</span>: <span class="c-str">"Rejected"</span>,
+  <span class="c-str">"confidence"</span>: <span class="c-num">0.91</span>,
+  <span class="c-str">"risk_score"</span>: <span class="c-num">0.87</span>,
+  <span class="c-str">"verdict"</span>: <span class="c-str">"⚠ High Risk"</span>,
+
+  <span class="c-str">"explanation"</span>: {
+    <span class="c-str">"method"</span>: <span class="c-str">"SHAP Permutation"</span>,
+    <span class="c-str">"global_features"</span>: [
+      {
+        <span class="c-str">"feature"</span>: <span class="c-str">"debt_to_income_ratio"</span>,
+        <span class="c-str">"importance"</span>: <span class="c-num">0.42</span>,
+        <span class="c-str">"direction"</span>: <span class="c-str">"increases risk"</span>,
+        <span class="c-str">"help"</span>: <span class="c-str">"Most influential factor"</span>
+      },
+      {
+        <span class="c-str">"feature"</span>: <span class="c-str">"employment_months"</span>,
+        <span class="c-str">"importance"</span>: <span class="c-num">0.28</span>,
+        <span class="c-str">"direction"</span>: <span class="c-str">"increases risk"</span>
+      },
+      {
+        <span class="c-str">"feature"</span>: <span class="c-str">"credit_score"</span>,
+        <span class="c-str">"importance"</span>: <span class="c-num">0.17</span>,
+        <span class="c-str">"direction"</span>: <span class="c-str">"reduces risk"</span>
+      }
+    ],
+    <span class="c-str">"plain_english"</span>: <span class="c-str">"Loan rejected primarily because debt-to-income ratio (0.72) exceeds safe threshold. If this ratio were below 0.4, approval probability rises by 61%."</span>
+  }
+}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ FEATURES ════════════════════════════════════════ -->
+<section class="features" id="features">
+  <div class="container">
+    <div class="features-header">
+      <div class="section-eyebrow">Platform Features</div>
+      <h2 class="section-title">Everything You Need to<br>Trust Your AI.</h2>
+      <p class="section-sub">A complete toolkit for model explainability, monitoring, training, and compliance — all in one local platform.</p>
+    </div>
+
+    <div class="feature-tabs" role="tablist">
+      <button class="feature-tab active" onclick="switchTab(this,'tab-explain')" role="tab">Explainability</button>
+      <button class="feature-tab" onclick="switchTab(this,'tab-train')" role="tab">Training</button>
+      <button class="feature-tab" onclick="switchTab(this,'tab-image')" role="tab">Image Models</button>
+      <button class="feature-tab" onclick="switchTab(this,'tab-monitor')" role="tab">Monitoring</button>
+    </div>
+
+    <div class="feature-panels">
+
+      <div class="panel active" id="tab-explain">
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-icon blue">🧠</div>
+            <div>
+              <h4>SHAP Permutation Values</h4>
+              <p>Compute SHAP-based feature attributions for any supported tabular model. See which features pushed the prediction up or down, with signed importance scores per row.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon green">📊</div>
+            <div>
+              <h4>Global Feature Importance</h4>
+              <p>Get a dataset-wide view of which input features drive model behavior. Essential for identifying potential bias sources and prioritizing data collection.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon amber">🎯</div>
+            <div>
+              <h4>Local Row-Level Sensitivity</h4>
+              <p>For every individual prediction, see how changing each feature value would shift the output. Critical for high-stakes decisions like loan approvals or medical triage.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon purple">📝</div>
+            <div>
+              <h4>Plain-English Summaries</h4>
+              <p>Every explanation is translated into human-readable language — no ML expertise required. Share with business stakeholders, compliance officers, or end users.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon cyan">🔍</div>
+            <div>
+              <h4>Native Importance Extraction</h4>
+              <p>Automatically extracts built-in feature importances from tree-based models (Random Forest, Gradient Boosting) when SHAP is unavailable — with zero configuration.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon red">⚖️</div>
+            <div>
+              <h4>Fairness &amp; Bias Signals</h4>
+              <p>Identify features that may encode protected characteristics (age, gender, location). ModelGuard flags potential fairness risks in feature importance rankings.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="tab-train">
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-icon blue">🌲</div>
+            <div>
+              <h4>Auto Algorithm Selection</h4>
+              <p>Upload your CSV and ModelGuard automatically detects the task type (classification, regression, clustering) and suggests the best-fit algorithm.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon green">🧪</div>
+            <div>
+              <h4>15+ Algorithms Built-In</h4>
+              <p>Random Forest, Gradient Boosting, Logistic/Linear Regression, Ridge, Lasso, SVM, KNN, Decision Trees, MLP Neural Networks, KMeans, DBSCAN, and more.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon amber">📉</div>
+            <div>
+              <h4>Holdout Evaluation</h4>
+              <p>Automatic random or chronological train/test split. Reports real holdout metrics: accuracy, F1, precision, recall (classification) or MAE, RMSE, R² (regression).</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon purple">📒</div>
+            <div>
+              <h4>Export Colab Notebook</h4>
+              <p>Every trained model can be exported as a ready-to-run Google Colab notebook — with your dataset configuration, preprocessing, and training code pre-filled.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon cyan">🤖</div>
+            <div>
+              <h4>Unsupervised &amp; RL Tools</h4>
+              <p>PCA, t-SNE, UMAP projections. Anomaly detection (Isolation Forest, LOF, One-Class SVM). Reinforcement learning on FrozenLake with Q-table visualization.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon red">💾</div>
+            <div>
+              <h4>Model Registry</h4>
+              <p>All trained models are saved in a local registry with metadata, metrics, feature names, and preprocessing config. Browse, compare, and reload any run instantly.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="tab-image">
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-icon blue">🗺</div>
+            <div>
+              <h4>Spatial Occlusion Map</h4>
+              <p>A signed 6×6 occlusion heatmap shows which regions of an image drove the prediction. Red = supports predicted class; blue = suppresses it. Vital for terrain and object detection models.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon green">🎨</div>
+            <div>
+              <h4>Visual Property Diagnostics</h4>
+              <p>Controlled experiments isolate whether the model responds to colour, texture, shape, or edges — by running grayscale, Gaussian blur, Canny edge, and masked variants.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon amber">🌐</div>
+            <div>
+              <h4>TFLite &amp; Keras Support</h4>
+              <p>Upload .tflite or .keras image classifiers. ModelGuard handles quantization, dequantization, and preprocessing automatically — including int8 models with scale/zero-point metadata.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon purple">📐</div>
+            <div>
+              <h4>Texture &amp; Colour Analysis</h4>
+              <p>RGB histograms, dominant colour extraction, LBP and GLCM texture summaries, grayscale entropy, and gradient/edge magnitude — all computed on every uploaded image.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon cyan">🏋️</div>
+            <div>
+              <h4>Image Classifier Training</h4>
+              <p>Upload a ZIP of class folders and train a custom CNN or MobileNetV2 (from scratch or transfer learning). Real epoch logs, confusion matrix, per-class report, test evaluation.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon red">🛡</div>
+            <div>
+              <h4>Safe Model Loading</h4>
+              <p>Pickle and joblib uploads are blocked by design. Keras models load in safe_mode. ONNX models use onnxruntime. No arbitrary code execution from uploaded model files.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="tab-monitor">
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-icon blue">📡</div>
+            <div>
+              <h4>Data Drift Detection</h4>
+              <p>Compare production data distributions against a reference dataset. Detects feature-level statistical drift so you know when your model's training data is becoming stale.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon green">✅</div>
+            <div>
+              <h4>Data Quality Checks</h4>
+              <p>Automatically scans for missing values, duplicate rows, constant columns, type mismatches, and outliers — before training or inference. Prevents garbage-in-garbage-out errors.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon amber">📋</div>
+            <div>
+              <h4>Reliability Assessment</h4>
+              <p>Every model run generates a reliability report with a risk score (0–100), verdict, and actionable recommendations — suitable for sharing with auditors or model governance teams.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon purple">📁</div>
+            <div>
+              <h4>Report Archive</h4>
+              <p>All runs are saved locally as JSON and plain-text reports. Browse your history, re-open any past explanation, and download audit trails for compliance documentation.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon cyan">🔐</div>
+            <div>
+              <h4>100% Local — Zero Data Leakage</h4>
+              <p>ModelGuard runs entirely on your machine. No data is ever uploaded to cloud servers. Ideal for sensitive financial, medical, or defense datasets under strict data governance.</p>
+            </div>
+          </div>
+          <div class="feature-card">
+            <div class="feature-icon red">📏</div>
+            <div>
+              <h4>Performance Benchmarking</h4>
+              <p>Compare multiple training runs side by side. Track metrics across experiments to understand model improvement and select the best candidate for deployment.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ USE CASES ═══════════════════════════════════════ -->
+<section class="usecases" id="usecases">
+  <div class="container">
+    <div class="usecases-header">
+      <div class="section-eyebrow">Real-World Use Cases</div>
+      <h2 class="section-title">The Exact Problems<br>ModelGuard Solves.</h2>
+      <p class="section-sub">Every use case below is a real, documented pain point in AI deployment that ModelGuard's explainability engine directly addresses.</p>
+    </div>
+    <div class="uc-grid">
+
+      <div class="uc-card" style="--accent:#f05c5c;">
+        <div class="uc-banner finance">🏦</div>
+        <div class="uc-body">
+          <span class="tag red" style="margin-bottom:12px;">Finance</span>
+          <h3>Credit &amp; Loan Decisioning</h3>
+          <p>Bank ML models reject thousands of loan applications automatically. Under GDPR and Fair Credit laws, applicants have the right to an explanation.</p>
+          <div class="uc-problem">
+            <span>The Problem</span>
+            <p>"My loan was rejected but the model gave no reason. Which parameter failed me?"</p>
+          </div>
+          <div class="uc-solution">✓ ModelGuard shows exact SHAP values per applicant — debt ratio was 0.72, threshold is 0.4. Provide the written explanation legally required.</div>
+        </div>
+      </div>
+
+      <div class="uc-card" style="--accent:#2fd6a0;">
+        <div class="uc-banner terrain">🛰</div>
+        <div class="uc-body">
+          <span class="tag green" style="margin-bottom:12px;">Remote Sensing</span>
+          <h3>Terrain Classification</h3>
+          <p>Land-use AI classifies satellite imagery into terrain types. But engineers must verify whether the model learned meaningful visual features or spurious correlations.</p>
+          <div class="uc-problem">
+            <span>The Problem</span>
+            <p>"The model says 'grass' — but did it use texture, colour, shape, or timestamp metadata?"</p>
+          </div>
+          <div class="uc-solution">✓ Occlusion maps + visual diagnostics reveal the model focuses on spectral texture (68%) and green channel intensity (22%) — not shape.</div>
+        </div>
+      </div>
+
+      <div class="uc-card" style="--accent:#f5a623;">
+        <div class="uc-banner autonomous">🚗</div>
+        <div class="uc-body">
+          <span class="tag amber" style="margin-bottom:12px;">Autonomous Vehicles</span>
+          <h3>Object Detection &amp; Safety</h3>
+          <p>Self-driving AI suddenly stops in an edge case. The safety team must reproduce and explain the trigger before re-deployment — a regulatory requirement.</p>
+          <div class="uc-problem">
+            <span>The Problem</span>
+            <p>"The car stopped itself — was it a pedestrian, a shadow, lens glare, or a road marking?"</p>
+          </div>
+          <div class="uc-solution">✓ Spatial activation analysis pinpoints the exact image region (pedestrian silhouette at 94% confidence) that triggered the stop signal.</div>
+        </div>
+      </div>
+
+      <div class="uc-card" style="--accent:#a78bfa;">
+        <div class="uc-banner healthcare">🏥</div>
+        <div class="uc-body">
+          <span class="tag blue" style="margin-bottom:12px;">Healthcare</span>
+          <h3>Clinical Diagnosis Support</h3>
+          <p>AI models assist doctors in flagging high-risk patients. Clinicians need feature-level justification before acting on a prediction that could affect treatment.</p>
+          <div class="uc-problem">
+            <span>The Problem</span>
+            <p>"The model flagged Patient #307 as high-risk — was it the scan texture, lab values, or age?"</p>
+          </div>
+          <div class="uc-solution">✓ Local sensitivity analysis shows haemoglobin level and scan entropy contributed 73% of the risk score. Clinician can validate or override confidently.</div>
+        </div>
+      </div>
+
+      <div class="uc-card" style="--accent:#3ec6e0;">
+        <div class="uc-banner fraud">🔒</div>
+        <div class="uc-body">
+          <span class="tag blue" style="margin-bottom:12px;">FinTech</span>
+          <h3>Fraud &amp; Anomaly Detection</h3>
+          <p>Fraud detection models block transactions. False positives cost customers and damage trust. Banks need per-transaction explainability for dispute resolution.</p>
+          <div class="uc-problem">
+            <span>The Problem</span>
+            <p>"Transaction #9821 was flagged as fraud — was it the location, time, amount, or velocity?"</p>
+          </div>
+          <div class="uc-solution">✓ Feature sensitivity shows transaction_velocity (last 1h) and geo_mismatch were the dominant signals — allowing the bank to adjust thresholds.</div>
+        </div>
+      </div>
+
+      <div class="uc-card" style="--accent:#6b96ff;">
+        <div class="uc-banner nlp">💬</div>
+        <div class="uc-body">
+          <span class="tag blue" style="margin-bottom:12px;">HR &amp; Hiring</span>
+          <h3>Hiring &amp; Resume Screening</h3>
+          <p>AI-powered resume screening can encode bias. HR teams must demonstrate that hiring decisions were based on skills, not gender, age, or university name.</p>
+          <div class="uc-problem">
+            <span>The Problem</span>
+            <p>"Did the screening model reject candidates based on graduation year — which proxies age?"</p>
+          </div>
+          <div class="uc-solution">✓ Global feature importance reveals graduation_year has 31% weight — a potential proxy for age bias. Flag for retraining with debiased features.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ EXPLANATION DEMO ════════════════════════════════ -->
+<section class="demo" id="demo">
+  <div class="container">
+    <div class="demo-layout">
+      <div class="demo-panel">
+        <div class="demo-topbar">
+          <span class="dot blue"></span>
+          <span>Loan Application #48291 — SHAP Explanation</span>
+          <span class="tag red" style="margin-left:auto;font-size:9px;">REJECTED</span>
+        </div>
+        <div class="demo-body">
+          <div style="font-size:10px;color:var(--muted);font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin-bottom:14px;">Feature Contributions to Rejection</div>
+          <div class="shap-row">
+            <span class="shap-label">Debt-to-Income</span>
+            <div class="shap-bar-wrap"><div class="shap-bar neg" style="--w:84%;width:84%"></div></div>
+            <span class="shap-val neg">−0.42</span>
+          </div>
+          <div class="shap-row">
+            <span class="shap-label">Employment Months</span>
+            <div class="shap-bar-wrap"><div class="shap-bar neg" style="--w:56%;width:56%"></div></div>
+            <span class="shap-val neg">−0.28</span>
+          </div>
+          <div class="shap-row">
+            <span class="shap-label">Prior Defaults</span>
+            <div class="shap-bar-wrap"><div class="shap-bar neg" style="--w:38%;width:38%"></div></div>
+            <span class="shap-val neg">−0.19</span>
+          </div>
+          <div class="shap-row">
+            <span class="shap-label">Credit Score</span>
+            <div class="shap-bar-wrap"><div class="shap-bar pos" style="--w:34%;width:34%"></div></div>
+            <span class="shap-val pos">+0.17</span>
+          </div>
+          <div class="shap-row">
+            <span class="shap-label">Annual Income</span>
+            <div class="shap-bar-wrap"><div class="shap-bar pos" style="--w:22%;width:22%"></div></div>
+            <span class="shap-val pos">+0.11</span>
+          </div>
+          <div class="verdict-box">
+            <span class="verdict-icon">⚠️</span>
+            <div class="verdict-text">
+              <h4>Rejection Reason (Plain English)</h4>
+              <p>Debt-to-income ratio (0.72) is the primary rejection driver — 2.1× above the safe threshold. Reducing it below 0.40 would raise approval probability by 61%.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo-info">
+        <div class="section-eyebrow">Live Explainability</div>
+        <h2>Every Prediction,<br>Fully Explained.</h2>
+        <p>ModelGuard's explainability engine surfaces the precise reasoning behind every model decision — whether it's a loan rejection, a terrain classification, or an autonomous driving event.</p>
+        <ul>
+          <li>Signed SHAP values per feature — positive pushes toward prediction, negative pushes away</li>
+          <li>Plain-language summary auto-generated from raw SHAP output</li>
+          <li>Actionable thresholds — "if this feature were X instead of Y, outcome would change"</li>
+          <li>Global importance view across the entire dataset — spot bias sources instantly</li>
+          <li>Downloadable JSON + text reports for compliance and audit trails</li>
+          <li>Works on any supported model format — no retraining required</li>
+        </ul>
+        <div style="margin-top:28px;display:flex;gap:12px;flex-wrap:wrap;">
+          <a class="btn btn-primary" href="{{ url_for('home') }}">Try It Now →</a>
+          <a class="btn btn-outline" href="{{ url_for('documentation_page') }}">Read Docs</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ METRICS ═════════════════════════════════════════ -->
+<section class="metrics">
+  <div class="container">
+    <div style="text-align:center;margin-bottom:48px;">
+      <div class="section-eyebrow">By the Numbers</div>
+      <h2 class="section-title">Built for Production-Grade AI.</h2>
+    </div>
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <strong>12+</strong>
+        <span>Explainability methods across tabular, image, and RL models</span>
+      </div>
+      <div class="metric-card">
+        <strong>15+</strong>
+        <span>ML algorithms available out-of-the-box for training</span>
+      </div>
+      <div class="metric-card">
+        <strong>100%</strong>
+        <span>Local computation — zero cloud data exposure</span>
+      </div>
+      <div class="metric-card">
+        <strong>&lt;60s</strong>
+        <span>Typical time from model upload to full explanation report</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ PRICING ═════════════════════════════════════════ -->
+<section class="pricing" id="pricing">
+  <div class="container">
+    <div class="pricing-header">
+      <div class="section-eyebrow">Pricing</div>
+      <h2 class="section-title">Transparent Pricing.<br>No Surprises.</h2>
+      <p class="section-sub">Start free. Scale to enterprise. All plans include core explainability features and 100% local computation.</p>
+    </div>
+    <div class="plans">
+
+      <div class="plan">
+        <div class="plan-name">Starter</div>
+        <div class="plan-price"><sup>$</sup>0 <small>/month</small></div>
+        <div class="plan-desc">Perfect for researchers, students, and individual data scientists exploring model explainability.</div>
+        <ul class="plan-features">
+          <li class="plan-feature">Tabular model explainability (SHAP)</li>
+          <li class="plan-feature">Feature importance &amp; sensitivity</li>
+          <li class="plan-feature">5 algorithms for training</li>
+          <li class="plan-feature">JSON + text reports</li>
+          <li class="plan-feature">Local workspace (100% private)</li>
+          <li class="plan-feature off">Image model analysis</li>
+          <li class="plan-feature off">Drift detection</li>
+          <li class="plan-feature off">Team collaboration</li>
+          <li class="plan-feature off">Priority support</li>
+        </ul>
+        <a class="btn btn-outline" style="width:100%;justify-content:center;" href="{{ url_for('home') }}">Get Started Free</a>
+      </div>
+
+      <div class="plan featured">
+        <div class="plan-name">Professional</div>
+        <div class="plan-price"><sup>$</sup>49 <small>/month</small></div>
+        <div class="plan-desc">For ML teams, data scientists, and companies that need full explainability across all model types.</div>
+        <ul class="plan-features">
+          <li class="plan-feature">Everything in Starter</li>
+          <li class="plan-feature">Image model occlusion maps</li>
+          <li class="plan-feature">Visual property diagnostics</li>
+          <li class="plan-feature">All 15+ training algorithms</li>
+          <li class="plan-feature">Data drift detection</li>
+          <li class="plan-feature">Reinforcement learning tools</li>
+          <li class="plan-feature">Colab notebook export</li>
+          <li class="plan-feature">Model registry</li>
+          <li class="plan-feature off">Team accounts</li>
+        </ul>
+        <a class="btn btn-primary" style="width:100%;justify-content:center;" href="{{ url_for('home') }}">Start Pro Trial →</a>
+      </div>
+
+      <div class="plan">
+        <div class="plan-name">Enterprise</div>
+        <div class="plan-price">Custom</div>
+        <div class="plan-desc">For regulated industries, large teams, and organizations requiring compliance documentation and SLA guarantees.</div>
+        <ul class="plan-features">
+          <li class="plan-feature">Everything in Professional</li>
+          <li class="plan-feature">Team accounts &amp; SSO</li>
+          <li class="plan-feature">GDPR / EU AI Act report templates</li>
+          <li class="plan-feature">Custom explainability modules</li>
+          <li class="plan-feature">On-premises deployment</li>
+          <li class="plan-feature">Dedicated support engineer</li>
+          <li class="plan-feature">SLA &amp; uptime guarantee</li>
+          <li class="plan-feature">Regulatory audit assistance</li>
+        </ul>
+        <a class="btn btn-outline" style="width:100%;justify-content:center;" href="mailto:enterprise@modelguard.ai">Contact Sales</a>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ TESTIMONIALS ════════════════════════════════════ -->
+<section class="testimonials" id="testimonials">
+  <div class="container">
+    <div class="testimonials-header">
+      <div class="section-eyebrow">What Teams Say</div>
+      <h2 class="section-title">Trusted by AI Teams<br>Across Industries.</h2>
+      <p class="section-sub">From banks to hospitals to aerospace — here's how ModelGuard changes the way teams interact with their models.</p>
+    </div>
+    <div class="testi-grid">
+      <div class="testi-card">
+        <div class="stars">★★★★★</div>
+        <p class="testi-text">"We were spending weeks trying to explain loan rejections to auditors. ModelGuard generated SHAP-based applicant-level explanations in under a minute. Our compliance team is now a believer in AI."</p>
+        <div class="testi-author">
+          <div class="testi-avatar">R</div>
+          <div>
+            <div class="testi-name">Rahul Desai</div>
+            <div class="testi-role">Head of Risk ML · HDFC-style Lending Co.</div>
+          </div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="stars">★★★★★</div>
+        <p class="testi-text">"The occlusion map feature for our terrain classifier was a game-changer. We discovered the model was using cloud shadow patterns, not actual surface texture. ModelGuard saved us from a costly deployment mistake."</p>
+        <div class="testi-author">
+          <div class="testi-avatar">P</div>
+          <div>
+            <div class="testi-name">Priya Nair</div>
+            <div class="testi-role">Lead Researcher · Satellite Imagery Lab</div>
+          </div>
+        </div>
+      </div>
+      <div class="testi-card">
+        <div class="stars">★★★★★</div>
+        <p class="testi-text">"For our autonomous vehicle safety review board, we needed to show regulators exactly why the car stopped. ModelGuard's spatial analysis tied the stop event to a specific image region — pedestrian silhouette, 94% confidence."</p>
+        <div class="testi-author">
+          <div class="testi-avatar">A</div>
+          <div>
+            <div class="testi-name">Arjun Krishnan</div>
+            <div class="testi-role">AI Safety Engineer · EV Startup</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ FAQ ═════════════════════════════════════════════ -->
+<section class="faq" id="faq">
+  <div class="container">
+    <div class="faq-header">
+      <div class="section-eyebrow">FAQ</div>
+      <h2 class="section-title">Common Questions.</h2>
+    </div>
+    <div class="faq-list">
+      <div class="faq-item open">
+        <div class="faq-q" onclick="toggleFaq(this)">
+          What types of ML models does ModelGuard support?
+          <span class="faq-toggle">+</span>
+        </div>
+        <div class="faq-a">ModelGuard supports scikit-learn pipelines (via ONNX conversion), ONNX tabular models, TFLite models (single-input/output), and safe-mode Keras (.keras) models. For image tasks, it supports TFLite classifiers and ModelGuard-trained Keras models. It currently does not support raw PyTorch or arbitrary pickle/joblib uploads (for security reasons).</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)">
+          Does my data ever leave my computer?
+          <span class="faq-toggle">+</span>
+        </div>
+        <div class="faq-a">Never. ModelGuard is a fully local Flask application. All model files, datasets, predictions, and reports are stored on your local disk. Nothing is sent to any cloud server or external API. This makes it ideal for sensitive financial, medical, and defense data under strict data governance requirements.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)">
+          How is ModelGuard's explainability different from just showing feature importance?
+          <span class="faq-toggle">+</span>
+        </div>
+        <div class="faq-a">Basic feature importance gives you a global ranking — which features matter most across all predictions. ModelGuard goes further: (1) SHAP permutation values give per-row signed attributions, (2) local sensitivity analysis shows how changing each feature value shifts the specific prediction, (3) plain-English summaries translate raw numbers into human-readable explanations, and (4) image occlusion maps show spatial regions driving the prediction.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)">
+          Can ModelGuard help with GDPR Article 22 or EU AI Act compliance?
+          <span class="faq-toggle">+</span>
+        </div>
+        <div class="faq-a">Yes. GDPR Article 22 gives individuals the right to explanation for automated decisions. ModelGuard generates per-prediction explanations with signed feature contributions and plain-language summaries — exactly what regulators require. The Enterprise plan includes report templates specifically formatted for GDPR and EU AI Act compliance documentation.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)">
+          How does the image model occlusion map work?
+          <span class="faq-toggle">+</span>
+        </div>
+        <div class="faq-a">ModelGuard divides the image into a 6×6 grid of patches. For each patch, it replaces the region with neutral gray and measures the change in the predicted class score. Red regions = hiding that area reduced the score (the model was relying on it). Blue regions = hiding that area increased the score (the model found it distracting). This reveals what the model "looks at" to make its decision.</div>
+      </div>
+      <div class="faq-item">
+        <div class="faq-q" onclick="toggleFaq(this)">
+          What datasets and file formats does ModelGuard accept?
+          <span class="faq-toggle">+</span>
+        </div>
+        <div class="faq-a">Tabular data: CSV, XLSX (via openpyxl), Parquet (via pyarrow), and ZIP containing exactly one supported table file. Image data: JPG, JPEG, PNG (up to 8 MB, 20 megapixels). Model files: .onnx, .tflite, .keras. Uploads are capped at 32 MB for models and 24 MB for image inference requests.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ CTA BANNER ══════════════════════════════════════ -->
+<section class="cta-banner">
+  <div class="container">
+    <div class="cta-inner">
+      <div class="section-eyebrow">Get Started Today</div>
+      <h2>Your ML Models Deserve<br>to Be Understood.</h2>
+      <p>Join teams across banking, healthcare, automotive, and research who use ModelGuard to make their AI explainable, auditable, and trustworthy.</p>
+      <div class="cta-actions">
+        <a class="btn btn-primary btn-lg" href="{{ url_for('home') }}">Launch ModelGuard Free →</a>
+        <a class="btn btn-outline btn-lg" href="{{ url_for('documentation_page') }}">Read the Docs</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ FOOTER ══════════════════════════════════════════ -->
+<footer>
+  <div class="container">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="nav-brand">
+          <span class="nav-logo">M</span>
+          ModelGuard
+        </div>
+        <p>Enterprise-grade ML explainability platform. Understand every prediction your model makes — locally, privately, and completely.</p>
+      </div>
+      <div class="footer-col">
+        <h5>Product</h5>
+        <a href="#features">Features</a>
+        <a href="#usecases">Use Cases</a>
+        <a href="#pricing">Pricing</a>
+        <a href="{{ url_for('home') }}">Launch App</a>
+      </div>
+      <div class="footer-col">
+        <h5>Resources</h5>
+        <a href="{{ url_for('documentation_page') }}">Documentation</a>
+        <a href="{{ url_for('reports_page') }}">Reports</a>
+        <a href="{{ url_for('model_registry') }}">Model Registry</a>
+        <a href="{{ url_for('train_model') }}">Train a Model</a>
+      </div>
+      <div class="footer-col">
+        <h5>Company</h5>
+        <a href="#">About</a>
+        <a href="#">Blog</a>
+        <a href="mailto:enterprise@modelguard.ai">Contact</a>
+        <a href="#">Privacy Policy</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>© 2026 ModelGuard. All rights reserved. Built for explainable, trustworthy AI.</p>
+      <div class="footer-badges">
+        <span class="badge">🔐 100% Local</span>
+        <span class="badge">🇪🇺 GDPR Ready</span>
+        <span class="badge">⚖️ EU AI Act Aligned</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<!-- ══ SCRIPTS ════════════════════════════════════════= -->
+<script>
+// Feature tab switching
+function switchTab(btn, panelId) {
+  document.querySelectorAll('.feature-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(panelId).classList.add('active');
+}
+
+// FAQ accordion
+function toggleFaq(el) {
+  const item = el.closest('.faq-item');
+  const wasOpen = item.classList.contains('open');
+  document.querySelectorAll('.faq-item').forEach(i => i.classList.remove('open'));
+  if (!wasOpen) item.classList.add('open');
+}
+
+// Nav active link on scroll
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('.nav-links a');
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      navLinks.forEach(a => {
+        a.style.color = '';
+        if (a.getAttribute('href') === '#' + entry.target.id) {
+          a.style.color = 'var(--text)';
+        }
+      });
+    }
+  });
+}, { threshold: 0.4 });
+sections.forEach(s => observer.observe(s));
+
+// Animate elements on scroll
+const animEls = document.querySelectorAll('.problem-card, .uc-card, .metric-card, .testi-card, .plan, .faq-item');
+const animObserver = new IntersectionObserver(entries => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.style.opacity = '1';
+      entry.target.style.transform = 'translateY(0)';
+      animObserver.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.1 });
+animEls.forEach(el => {
+  el.style.opacity = '0';
+  el.style.transform = 'translateY(20px)';
+  el.style.transition = 'opacity .5s ease, transform .5s ease';
+  animObserver.observe(el);
+});
+</script>
+
+</body>
+</html>

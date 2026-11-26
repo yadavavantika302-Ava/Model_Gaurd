@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ModelGuard | Model Registry</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#15243b;background:#f5f7fb}*{box-sizing:border-box}body{margin:0}.top{height:68px;background:#fff;border-bottom:1px solid #e6eaf1;display:flex;align-items:center;justify-content:space-between;padding:0 max(calc((100vw - 1080px)/2),24px)}.brand{font-weight:800;display:flex;align-items:center;gap:10px}.mark{height:32px;width:32px;border-radius:10px;background:#3269e8;color:white;display:grid;place-items:center}.back{color:#3269e8;text-decoration:none;font-size:12px;font-weight:700}.wrap{width:min(1020px,calc(100% - 40px));margin:54px auto}.eyebrow{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#3269e8}.head h1{font-size:34px;letter-spacing:-1px;margin:10px 0}.muted{color:#6d7a8e;font-size:13px;line-height:1.6}.model{background:#fff;border:1px solid #e3e8f0;border-radius:14px;padding:21px;margin:16px 0;box-shadow:0 8px 28px #15243b08}.model-head{display:flex;justify-content:space-between;gap:16px;align-items:start}.model h2{margin:0 0 8px;font-size:18px}.pill{display:inline-block;background:#edf3ff;color:#325cba;border-radius:20px;padding:6px 10px;font-size:10px;font-weight:700;margin:0 5px 8px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px;margin-top:14px}.kv{font-size:12px;padding:8px 0;border-bottom:1px solid #eff2f7;overflow-wrap:anywhere}.kv b{display:block;color:#64748b;font-size:10px;margin-bottom:4px}.list{margin:5px 0;padding-left:18px;font-size:12px;line-height:1.7;color:#526279}.actions{display:flex;gap:12px;flex-wrap:wrap}.button{display:inline-block;background:#3269e8;color:#fff;text-decoration:none;padding:10px 13px;border-radius:8px;font-size:11px;font-weight:700}.button.secondary{background:#edf3ff;color:#325cba}.empty{background:#fff;border:1px solid #e3e8f0;border-radius:14px;padding:22px}.notice{border-left:3px solid #d9a441;padding:10px 12px;background:#fff9e9;color:#77571d;font-size:11px;line-height:1.6;margin-top:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}.model-head{display:block}.top{padding:0 18px}.head h1{font-size:28px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand"><span class="mark">M</span>ModelGuard</div><nav><a class="back" href="{{ url_for('home') }}">← Home</a></nav></header>
+<main class="wrap">
+<div class="head"><div class="eyebrow">MODEL MANAGEMENT</div><h1>Model Registry</h1><p class="muted">This registry lists saved pipelines created by ModelGuard training. Task metadata comes from the training run; missing label mappings remain explicitly unknown.</p></div>
+{% if models %}
+{% for model in models %}
+<article class="model">
+<div class="model-head"><div><h2>{{ model.name }}</h2><span class="pill">{{ model.paradigm }}</span><span class="pill">{{ model.task }}</span><span class="pill">{{ model.format }}</span></div><div class="actions"><a class="button" href="{{ url_for('check_model', trusted_training_id=model.run_id) }}">Open in model checking →</a><a class="button secondary" href="{{ url_for('download_training_file', run_id=model.run_id, kind='model') }}">Download model</a><a class="button secondary" href="{{ url_for('download_training_file', run_id=model.run_id, kind='report') }}">Download metadata</a></div></div>
+<div class="grid">
+<div><div class="kv"><b>Runtime</b>{{ model.runtime }} · {{ model.runtime_version }}</div><div class="kv"><b>Input shape and schema</b>{{ model.input_shape }}<br>{{ model.input_features|join(', ') or 'Not recorded' }}</div><div class="kv"><b>Output schema</b>{{ model.output_schema }}</div><div class="kv"><b>Class labels</b>{{ model.class_labels }}</div><div class="kv"><b>Preprocessing</b>{{ model.preprocessing }}</div></div>
+<div><div class="kv"><b>Supported evaluation</b><ul class="list">{% for method in model.supported_evaluation %}<li>{{ method }}</li>{% else %}<li>No task-specific evaluation method recorded.</li>{% endfor %}</ul></div><div class="kv"><b>Explanations</b>{{ model.supported_explanations }}</div><div class="kv"><b>Training run</b>{{ model.created_at }} · {{ model.rows }} rows{% if model.train_rows is not none %} · {{ model.train_rows }} train / {{ model.test_rows }} holdout{% endif %}</div>{% if model.metrics %}<div class="kv"><b>Recorded training holdout metrics</b>{{ model.metrics }}</div>{% endif %}</div>
+</div>
+<div class="notice"><b>Known limitations</b><ul class="list">{% for limitation in model.limitations %}<li>{{ limitation }}</li>{% endfor %}</ul></div>
+</article>
+{% endfor %}
+{% else %}
+<section class="empty"><h2>No registered models yet</h2><p class="muted">Train a classification, regression, or clustering model in ModelGuard. Its saved artifact and training metadata will appear here automatically.</p><a class="button" href="{{ url_for('train_model') }}">Open model training →</a></section>
+{% endif %}
+</main>
+</body></html>

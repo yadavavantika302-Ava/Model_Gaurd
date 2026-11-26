@@ -1,0 +1,2 @@
+# TensorFlow 2.21 supports Python 3.10–3.13; use a supported 64-bit Python environment.
+tensorflow>=2.21,<2.22

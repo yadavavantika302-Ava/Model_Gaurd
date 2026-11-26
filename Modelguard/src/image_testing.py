@@ -719,3 +719,99 @@ def run_image_test(model_upload, image_upload, labels_text, resize_strategy, pre
             "Output interpretation checked against the selected mode",
         ],
     }
+
+
+def run_trained_keras_image_test(model, metadata, image_upload, true_label=""):
+    """Run an image through a trusted ModelGuard-generated Keras classifier."""
+    image_bytes, image_name = _read_upload(image_upload, "image", MAX_IMAGE_BYTES, ALLOWED_IMAGE_EXTENSIONS)
+    if Image is None:
+        raise ValueError("Image support is not installed. Install the core ModelGuard requirements and restart.")
+    try:
+        with Image.open(BytesIO(image_bytes)) as source:
+            if source.format not in {"JPEG", "PNG"}:
+                raise ValueError("The image contents must be JPEG or PNG, regardless of the filename.")
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                raise ValueError("Image dimensions are too large. Use an image with at most 20 megapixels.")
+            source_format = source.format
+            source.verify()
+        with Image.open(BytesIO(image_bytes)) as source:
+            # Keras image_dataset_from_directory loads the stored orientation as-is;
+            # keep that same behavior for trained ModelGuard Keras models.
+            image = source.convert("RGB")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise ValueError("Could not decode this image. Choose a valid JPG, JPEG, or PNG file.") from exc
+
+    class_names = metadata.get("class_names", [])
+    size = metadata.get("image_size", [])
+    if not class_names or len(size) != 2:
+        raise ValueError("Saved ModelGuard image model metadata is incomplete.")
+    resized = image.resize((int(size[1]), int(size[0])), Image.Resampling.BILINEAR)
+    tensor = np.asarray(resized, dtype=np.float32)[None, ...]
+    try:
+        raw_scores = np.asarray(model(tensor, training=False), dtype=np.float64).reshape(-1)
+    except Exception as exc:
+        raise ValueError(f"Keras image inference failed: {str(exc).splitlines()[0][:250]}") from exc
+    if len(raw_scores) != len(class_names) or not np.all(np.isfinite(raw_scores)):
+        raise ValueError("Saved model output does not match its recorded class mapping.")
+    scores = np.clip(raw_scores, 0, 1)
+    if scores.sum() <= 0:
+        raise ValueError("Saved model returned an invalid probability vector.")
+    scores /= scores.sum()
+    order = np.argsort(scores)[::-1]
+    predicted = class_names[int(order[0])]
+    selected_true = (true_label or "").strip()
+    if selected_true and selected_true not in class_names:
+        raise ValueError("The supplied known label must exactly match one of this model's classes.")
+    preview = image.copy()
+    preview.thumbnail((900, 700), Image.Resampling.LANCZOS)
+    buffer = BytesIO()
+    preview.save(buffer, format="JPEG", quality=88, optimize=True)
+    preview_uri = "data:image/jpeg;base64," + b64encode(buffer.getvalue()).decode("ascii")
+    descriptors = _image_descriptors(image)
+    descriptors["format"] = source_format
+    label_source = "Saved ModelGuard training class mapping"
+    return {
+        "image_preview": preview_uri, "image_analysis": descriptors,
+        "explanation_preview": None,
+        "explanation_note": "This saved Keras adapter does not calculate a spatial explanation.",
+        "explanation_method": "Not available for this adapter",
+        "explanation_limitations": "No spatial attribution was calculated.",
+        "controlled_experiments": [], "experiments_note": "Controlled image transformations are not calculated for saved Keras classifiers.",
+        "target_score_label": "Keras softmax output (probability calibration not assessed)",
+        "image_name": image_name, "model_name": metadata.get("architecture", "ModelGuard image classifier"),
+        "model_format": "Keras (.keras)", "runtime": "TensorFlow/Keras",
+        "input_name": "image_rgb_0_255", "output_name": "class_probabilities",
+        "predicted_class": predicted, "confidence": float(scores[int(order[0])]),
+        "confidence_label": "Keras softmax output (probability calibration not assessed)",
+        "true_label": selected_true or None, "truth_match": predicted == selected_true if selected_true else None,
+        "preprocessing_used": "Model-embedded RGB resize and normalization",
+        "preprocessing_source": "Saved ModelGuard training metadata", "preprocessing_mismatch": False,
+        "preprocessing_requested": "saved_model", "resize_strategy_used": "stretch",
+        "color_order": "RGB", "diagnostics": {
+            "model_profile": "ModelGuard-generated Keras image model",
+            "raw_pixel_range": [int(np.asarray(image).min()), int(np.asarray(image).max())],
+            "raw_channel_ranges": {channel: [int(np.asarray(image)[..., index].min()), int(np.asarray(image)[..., index].max())]
+                                   for index, channel in enumerate(("Red", "Green", "Blue"))},
+            "normalized_tensor_range": [float(tensor.min()), float(tensor.max())],
+            "input_tensor_range": [float(tensor.min()), float(tensor.max())], "input_tensor_dtype": "float32",
+            "input_tensor_shape": list(tensor.shape), "input_quantization": {"scales": [], "zero_points": [], "axis": 0},
+            "raw_model_output": [raw_scores.tolist()], "raw_model_output_dtype": "float64",
+            "raw_model_output_shape": [1, len(raw_scores)], "dequantized_output_values": raw_scores.tolist(),
+            "interpreted_output_values": scores.tolist(), "output_quantization": {"scales": [], "zero_points": [], "axis": 0},
+            "output_interpretation": "probabilities", "output_interpretation_source": "Saved model ends in a softmax layer",
+            "class_mapping": [{"index": index, "label": name} for index, name in enumerate(class_names)],
+            "class_mapping_source": label_source, "preprocessing_assumptions": [], "profile_warnings": [],
+            "requested": {"pixel_range": "saved_model", "resize": "stretch", "color_order": "rgb", "output_interpretation": "probabilities"},
+            "applied": {"pixel_range": "Model embedded", "resize": "stretch", "resize_interpolation": "pillow_bilinear",
+                        "color_order": "rgb", "output_interpretation": "probabilities"}},
+        "input_quantization": {"scales": [], "zero_points": [], "axis": 0},
+        "output_quantization": {"scales": [], "zero_points": [], "axis": 0},
+        "output_interpretation": "probabilities", "output_interpretation_used": "probabilities",
+        "label_source": label_source,
+        "scores": [{"label": class_names[int(index)], "value": float(scores[index])} for index in order],
+        "scores_are_probabilities": True, "input_shape": [1, *size, 3], "input_type": "float32",
+        "resized_to": [int(size[1]), int(size[0])], "output_shape": [1, len(class_names)],
+        "technical_checks": ["Trusted ModelGuard Keras artifact loaded in safe mode",
+                             "Image resized and converted to RGB using saved training dimensions",
+                             "Model inference completed with finite class probabilities"],
+    }

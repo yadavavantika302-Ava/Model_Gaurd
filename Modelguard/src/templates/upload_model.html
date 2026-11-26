@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Upload Model | ModelGuard</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#17263d;background:#f5f7fb;--line:#e3e8f0;--blue:#3269e8;--muted:#718096}*{box-sizing:border-box}body{margin:0}.top{height:64px;background:#fff;border-bottom:1px solid var(--line);padding:0 max(calc((100vw - 1080px)/2),22px);display:flex;align-items:center;justify-content:space-between}.brand{font-weight:800;display:flex;align-items:center;gap:10px}.mark{height:30px;width:30px;border-radius:9px;background:var(--blue);color:#fff;display:grid;place-items:center}.back{color:#53647c;text-decoration:none;font-size:13px}.wrap{width:min(900px,calc(100% - 36px));margin:38px auto}.eyebrow{font-size:11px;color:var(--blue);font-weight:800;letter-spacing:1px}.head h1{font-size:30px;letter-spacing:-.8px;margin:8px 0}.muted,.hint{color:var(--muted);font-size:12px;line-height:1.6}.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:20px;margin-top:17px}.field label{display:block;font-size:12px;font-weight:700;margin-bottom:7px}.field input{width:100%;border:1px solid #d8dfeb;border-radius:8px;padding:10px;font-size:13px}.hint{font-size:11px;margin:6px 0}.submit,.button{display:inline-block;margin-top:15px;border:0;border-radius:8px;background:var(--blue);color:#fff;padding:11px 15px;font-size:12px;font-weight:750;text-decoration:none;cursor:pointer}.button.secondary{background:#edf3ff;color:#325cba}.error{margin-top:14px;padding:12px;border-radius:8px;background:#fff0ef;color:#a72c23;font-size:12px}.success{border-left:3px solid #16836e;background:#eef8f4;color:#245b4c;padding:12px;font-size:12px;line-height:1.6}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.kv{padding:10px 0;border-bottom:1px solid #eff2f7;font-size:12px;overflow-wrap:anywhere}.kv strong{display:block;color:#64748b;font-size:10px;margin-bottom:4px}.warning{border-left:3px solid #d9a441;padding:10px 12px;color:#77571d;background:#fff9e9;font-size:11px;line-height:1.6;margin-top:14px}.actions{display:flex;gap:9px;flex-wrap:wrap}@media(max-width:650px){.grid{grid-template-columns:1fr}.head h1{font-size:26px}}
+</style></head>
+<body>
+<header class="top"><div class="brand"><span class="mark">M</span>ModelGuard</div><nav><a class="back" href="{{ url_for('home') }}">← Home</a></nav></header>
+<main class="wrap">
+<div class="head"><div class="eyebrow">MODEL ANALYSIS</div><h1>Identify your model</h1><p class="muted">Upload a model to inspect its type, inputs, and parameters.</p></div>
+<form class="card" method="post" enctype="multipart/form-data">
+<div class="field"><label for="model_file">Tabular model file</label><input id="model_file" name="model_file" type="file" accept=".onnx,.tflite,.keras" required><div class="hint">Supported formats: ONNX, TensorFlow Lite, and safe-mode Keras (.keras). Maximum request size: 32 MB.</div></div>
+<button class="submit" type="submit">Validate model</button>
+{% if error %}<div class="error"><b>Model validation failed.</b> {{ error }}</div>{% endif %}
+</form>
+{% if validation %}
+<section class="card" aria-live="polite">
+<div class="success"><b>Model identified.</b> Validate its predictions with representative input data.</div>
+<h2>{{ validation.filename }}</h2>
+<div class="grid">
+<div>
+<div class="kv"><strong>Detected task</strong>{{ validation.profile.task_label }}</div>
+<div class="kv"><strong>Model family</strong>{{ validation.details.family }} · {{ validation.details.framework }}</div>
+<div class="kv"><strong>Input dimensions</strong>{{ validation.details.input_dimensions }}</div>
+<div class="kv"><strong>Input features</strong>{{ validation.details.feature_count }}</div>
+</div>
+<div>
+<div class="kv"><strong>Output dimensions</strong>{{ validation.details.output_dimensions }}</div>
+<div class="kv"><strong>Available methods</strong>{{ validation.profile.interface_label }}</div>
+<div class="kv"><strong>Preprocessing</strong>{{ validation.details.preprocessing }}</div>
+<div class="kv"><strong>Explanation</strong>{{ validation.explanation }}</div>
+</div>
+</div>
+<div class="grid">
+<div class="kv"><strong>Learned parameter count</strong>{{ validation.details.parameter_count }}</div>
+<div class="kv"><strong>Estimator count</strong>{{ validation.details.estimator_count }}</div>
+</div>
+<h3 style="font-size:14px;margin:20px 0 8px">Model parameters</h3>
+{% if validation.details.hyperparameters is mapping %}
+<div class="table-wrap" style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="padding:9px;text-align:left;color:#718096;border-bottom:1px solid #e8edf4">Parameter</th><th style="padding:9px;text-align:left;color:#718096;border-bottom:1px solid #e8edf4">Value</th></tr></thead><tbody>{% for name,value in validation.details.hyperparameters.items() %}<tr><td style="padding:8px 9px;border-bottom:1px solid #eff2f7">{{ name }}</td><td style="padding:8px 9px;border-bottom:1px solid #eff2f7;overflow-wrap:anywhere">{{ value }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p class="muted">{{ validation.details.hyperparameters }}</p>{% endif %}
+<div class="warning">The model is not retained after validation; safe-mode Keras loading may use a temporary file that is removed afterward. To run inference, upload it again on the prediction page. Pickle/joblib, H5, and TorchScript uploads are intentionally not deserialized. Image classifiers should use the dedicated image-testing workflow.</div>
+<div class="actions"><a class="button" href="{{ url_for('check_model') }}">Continue to prediction and explanation</a><a class="button secondary" href="{{ url_for('image_test') }}">Test an image model</a></div>
+</section>
+{% endif %}
+</main>
+</body></html>

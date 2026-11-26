@@ -2,6 +2,7 @@ from pathlib import Path
 from datetime import datetime
 from time import perf_counter
 from importlib import metadata as package_metadata
+import io
 import json
 import os
 import re
@@ -10,8 +11,9 @@ import uuid
 
 import numpy as np
 import pandas as pd
-from flask import abort, request, render_template, send_file, jsonify, url_for
+from flask import abort, request, render_template, send_file, jsonify, url_for, redirect
 from flask import Flask
+from werkzeug.exceptions import HTTPException
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
@@ -35,9 +37,23 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from sklearn.svm import SVC
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.neural_network import MLPClassifier, MLPRegressor
-from sklearn.cluster import KMeans, DBSCAN
+from sklearn.cluster import KMeans, DBSCAN, AgglomerativeClustering
+from sklearn.mixture import GaussianMixture
+from sklearn.metrics import davies_bouldin_score, calinski_harabasz_score
 from sklearn.base import clone
 import joblib
+try:
+    from .model_registry import build_model_registry
+    from .unsupervised import run_unsupervised
+    from .dataset_io import read_tabular_upload, inspect_dataset_upload
+    from .reinforcement import run_isolated_gym, bounded_int as bounded_rl_int, bounded_float as bounded_rl_float
+    from . import image_training
+except ImportError:
+    from model_registry import build_model_registry
+    from unsupervised import run_unsupervised
+    from dataset_io import read_tabular_upload, inspect_dataset_upload
+    from reinforcement import run_isolated_gym, bounded_int as bounded_rl_int, bounded_float as bounded_rl_float
+    import image_training
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -45,6 +61,8 @@ WORKFLOW_REPORT_DIR = ROOT / "reports" / "workflow_runs"
 WORKFLOW_PREDICTION_DIR = ROOT / "reports" / "workflow_predictions"
 TRAINING_RUN_DIR = ROOT / "reports" / "training_runs"
 TRAINING_MODEL_DIR = ROOT / "models" / "training_runs"
+RL_MODEL_DIR = ROOT / "models" / "rl_agents"
+RL_REPORT_DIR = ROOT / "reports" / "rl_runs"
 
 app = Flask(__name__)
 
@@ -69,9 +87,85 @@ def training_profile(data):
             suggestions.append({"name": str(column), "unique": unique,
                                 "kind": "numeric" if pd.api.types.is_numeric_dtype(series) else "categorical",
                                 "suggested": column == data.columns[-1]})
+    preview_data = data.head(8)
+    preview_data = preview_data.astype(object).where(pd.notna(preview_data), None)
     return {"rows": len(data), "columns": len(data.columns), "missing": int(data.isna().sum().sum()),
             "duplicates": int(data.duplicated().sum()), "schema": suggestions,
-            "preview": data.head(8).replace({np.nan: None}).to_dict(orient="records")}
+            "preview": json_safe(preview_data.to_dict(orient="records"))}
+
+
+def build_training_notebook(task, algorithm, target, options):
+    """Build a portable notebook matching the selected tabular training setup."""
+    task = task if task in {"auto", "classification", "regression", "clustering"} else "auto"
+    algorithms = {"auto", "random_forest", "logistic", "linear", "ridge", "lasso",
+                  "decision_tree", "gradient_boosting", "svm", "knn", "neural_network",
+                  "kmeans", "dbscan", "agglomerative", "gaussian_mixture"}
+    algorithm = algorithm if algorithm in algorithms else "auto"
+    settings = {
+        "n_estimators": bounded_int(options, "n_estimators", 150, 10, 500),
+        "max_depth": bounded_int(options, "max_depth", 0, 0, 100) if options.get("max_depth") else None,
+        "n_clusters": bounded_int(options, "n_clusters", 3, 2, 100),
+        "eps": bounded_float(options, "eps", .5, .01, 100),
+        "min_samples": bounded_int(options, "min_samples", 5, 2, 1000),
+        "split": options.get("split", "random") if options.get("split") in {"random", "chronological"} else "random",
+        "time_column": options.get("time_column", ""),
+        "layers": options.get("layers", "64,32"),
+        "activation": options.get("activation", "relu") if options.get("activation") in {"relu", "tanh", "logistic"} else "relu",
+        "learning_rate": bounded_float(options, "learning_rate", .001, .00001, 1),
+        "batch_size": bounded_int(options, "batch_size", 32, 1, 4096),
+        "epochs": bounded_int(options, "epochs", 200, 10, 1000),
+        "dropout": bounded_float(options, "dropout", .0001, 0, 1),
+    }
+    cells = [
+        {"cell_type": "markdown", "metadata": {}, "source": [
+            "# ModelGuard training notebook\n", "\n",
+            "Run these cells in Google Colab or locally in VS Code/Jupyter.\n",
+            "The notebook uses the selected task and estimator settings. Upload your dataset in Colab, "
+            "or set `DATA_PATH` to its location on your computer.\n"]},
+        {"cell_type": "markdown", "metadata": {}, "source": ["## 1. Install and import dependencies\n"]},
+        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": [
+            "%pip install -q pandas scikit-learn joblib openpyxl pyarrow\n",
+            "import json\nimport io\nimport zipfile\nfrom pathlib import Path\nimport joblib\nimport numpy as np\nimport pandas as pd\n",
+            "from sklearn.compose import ColumnTransformer\nfrom sklearn.impute import SimpleImputer\n",
+            "from sklearn.pipeline import Pipeline\nfrom sklearn.preprocessing import OneHotEncoder, StandardScaler\n",
+            "from sklearn.model_selection import train_test_split\nfrom sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, mean_squared_error, r2_score\n",
+            "from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor, GradientBoostingClassifier, GradientBoostingRegressor\n",
+            "from sklearn.linear_model import LogisticRegression, LinearRegression, Ridge, Lasso\n",
+            "from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor\nfrom sklearn.svm import SVC\nfrom sklearn.neighbors import KNeighborsClassifier\n",
+            "from sklearn.neural_network import MLPClassifier, MLPRegressor\nfrom sklearn.cluster import KMeans, DBSCAN, AgglomerativeClustering\nfrom sklearn.mixture import GaussianMixture\n"]},
+        {"cell_type": "markdown", "metadata": {}, "source": ["## 2. Load your dataset\n"]},
+        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": [
+            "# In Colab, choose a file when prompted. In VS Code/Jupyter, set DATA_PATH below.\n",
+            "DATA_PATH = 'your_dataset.csv'\n",
+            "try:\n    from google.colab import files\n    uploaded = files.upload()\n    if uploaded:\n        DATA_PATH = next(iter(uploaded))\nexcept ImportError:\n    pass\n",
+            "path = Path(DATA_PATH)\n",
+            "def read_table(source, suffix):\n    if suffix == '.csv': return pd.read_csv(source, nrows=100000)\n    if suffix in {'.xlsx', '.xls'}: return pd.read_excel(source, nrows=100000)\n    if suffix == '.parquet': return pd.read_parquet(source).head(100000)\n    raise ValueError('Use a CSV, XLSX, Parquet, or ZIP containing one table file.')\n",
+            "if path.suffix.lower() == '.zip':\n    with zipfile.ZipFile(path) as archive:\n        members = [name for name in archive.namelist() if not name.endswith('/') and Path(name).suffix.lower() in {'.csv', '.xlsx', '.xls', '.parquet'}]\n        if len(members) != 1: raise ValueError('ZIP must contain exactly one supported table file.')\n        member = members[0]\n        data = read_table(io.BytesIO(archive.read(member)), Path(member).suffix.lower())\nelse:\n    data = read_table(path, path.suffix.lower())\n",
+            "print(f'{len(data):,} rows x {len(data.columns)} columns')\ndisplay(data.head())\n"]},
+        {"cell_type": "markdown", "metadata": {}, "source": ["## 3. Configure and train\n",
+            f"Selected task: **{task}** · estimator: **{algorithm}** · target: **{target or 'choose below'}**\n"]},
+        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": [
+            f"TASK = {json.dumps(task)}\nALGORITHM = {json.dumps(algorithm)}\nTARGET = {json.dumps(target)}\n",
+            f"SETTINGS = {settings!r}\n",
+            "if TASK == 'auto':\n    if not TARGET or TARGET not in data.columns:\n        raise ValueError('Set TARGET to a valid target column.')\n    values = data[TARGET].dropna()\n    TASK = 'classification' if (not pd.api.types.is_numeric_dtype(values) or values.nunique() <= min(20, max(2, int(len(values) * .05)))) else 'regression'\n",
+            "if TASK == 'clustering':\n    X = data.copy()\n    y = None\nelse:\n    if not TARGET or TARGET not in data.columns:\n        raise ValueError('Set TARGET to a valid target column.')\n    X = data.drop(columns=[TARGET])\n    y = data[TARGET]\n    valid = y.notna()\n    X, y = X.loc[valid], y.loc[valid]\n",
+            "numeric = X.select_dtypes(include=np.number).columns.tolist()\ncategorical = [c for c in X.columns if c not in numeric]\n",
+            "preprocessor = ColumnTransformer([('numeric', Pipeline([('impute', SimpleImputer(strategy='median')), ('scale', StandardScaler())]), numeric), ('categorical', Pipeline([('impute', SimpleImputer(strategy='most_frequent')), ('encode', OneHotEncoder(handle_unknown='ignore'))]), categorical)], remainder='drop')\n",
+            "depth = SETTINGS['max_depth'] or None\n",
+            "if TASK == 'classification':\n    models = {'auto': RandomForestClassifier(n_estimators=SETTINGS['n_estimators'], max_depth=depth, random_state=42), 'random_forest': RandomForestClassifier(n_estimators=SETTINGS['n_estimators'], max_depth=depth, random_state=42), 'logistic': LogisticRegression(max_iter=1000), 'decision_tree': DecisionTreeClassifier(max_depth=depth, random_state=42), 'gradient_boosting': GradientBoostingClassifier(n_estimators=min(SETTINGS['n_estimators'], 300), max_depth=depth or 3, learning_rate=SETTINGS['learning_rate'], random_state=42), 'svm': SVC(probability=True), 'knn': KNeighborsClassifier(n_neighbors=5), 'neural_network': MLPClassifier(hidden_layer_sizes=tuple(int(v) for v in SETTINGS['layers'].split(',')), activation=SETTINGS['activation'], learning_rate_init=SETTINGS['learning_rate'], batch_size=SETTINGS['batch_size'], max_iter=SETTINGS['epochs'], alpha=SETTINGS['dropout'], random_state=42, early_stopping=True)}\n    estimator = models[ALGORITHM]\nelif TASK == 'regression':\n    models = {'auto': RandomForestRegressor(n_estimators=SETTINGS['n_estimators'], max_depth=depth, random_state=42), 'random_forest': RandomForestRegressor(n_estimators=SETTINGS['n_estimators'], max_depth=depth, random_state=42), 'linear': LinearRegression(), 'ridge': Ridge(), 'lasso': Lasso(), 'decision_tree': DecisionTreeRegressor(max_depth=depth, random_state=42), 'gradient_boosting': GradientBoostingRegressor(n_estimators=min(SETTINGS['n_estimators'], 300), max_depth=depth or 3, learning_rate=SETTINGS['learning_rate'], random_state=42), 'neural_network': MLPRegressor(hidden_layer_sizes=tuple(int(v) for v in SETTINGS['layers'].split(',')), activation=SETTINGS['activation'], learning_rate_init=SETTINGS['learning_rate'], batch_size=SETTINGS['batch_size'], max_iter=SETTINGS['epochs'], alpha=SETTINGS['dropout'], random_state=42, early_stopping=True)}\n    estimator = models[ALGORITHM]\nelse:\n    models = {'kmeans': KMeans(n_clusters=SETTINGS['n_clusters'], n_init=10, random_state=42), 'dbscan': DBSCAN(eps=SETTINGS['eps'], min_samples=SETTINGS['min_samples']), 'agglomerative': AgglomerativeClustering(n_clusters=SETTINGS['n_clusters']), 'gaussian_mixture': GaussianMixture(n_components=SETTINGS['n_clusters'], random_state=42)}\n    estimator = models[ALGORITHM]\n",
+            "pipeline = Pipeline([('preprocess', preprocessor), ('model', estimator)])\n",
+            "if TASK == 'clustering':\n    labels = pipeline.fit_predict(X)\n    metrics = {'rows': int(len(X)), 'clusters_found': int(len(set(labels) - {-1})), 'noise_rows': int(np.sum(np.asarray(labels) == -1))}\n    predictions = pd.DataFrame({'prediction': labels}, index=X.index)\nelse:\n    if SETTINGS['split'] == 'chronological':\n        time_column = SETTINGS['time_column']\n        if not time_column or time_column not in data.columns: raise ValueError('Set a valid time column for the chronological split.')\n        order = pd.to_datetime(data.loc[X.index, time_column], errors='coerce').sort_values().index\n        X, y = X.loc[order], y.loc[order]\n        cut = int(len(X) * .8)\n        X_train, X_test, y_train, y_test = X.iloc[:cut], X.iloc[cut:], y.iloc[:cut], y.iloc[cut:]\n    else:\n        stratify = y if TASK == 'classification' and y.value_counts().min() >= 2 else None\n        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.2, random_state=42, stratify=stratify)\n    pipeline.fit(X_train, y_train)\n    predicted = pipeline.predict(X_test)\n    if TASK == 'classification':\n        metrics = {'accuracy': float(accuracy_score(y_test, predicted)), 'f1_weighted': float(f1_score(y_test, predicted, average='weighted', zero_division=0))}\n    else:\n        metrics = {'mae': float(mean_absolute_error(y_test, predicted)), 'rmse': float(mean_squared_error(y_test, predicted) ** .5), 'r2': float(r2_score(y_test, predicted))}\n    predictions = pd.DataFrame({'actual': y_test, 'prediction': predicted}, index=X_test.index)\n    pipeline.fit(X, y)\n",
+            "print(json.dumps(metrics, indent=2))\n"]},
+        {"cell_type": "markdown", "metadata": {}, "source": ["## 4. Save and download your results\n"]},
+        {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": [
+            "output_dir = Path('modelguard_output')\noutput_dir.mkdir(exist_ok=True)\n",
+            "joblib.dump(pipeline, output_dir / 'trained_pipeline.joblib', compress=3)\n",
+            "predictions.to_csv(output_dir / 'predictions.csv', index_label='row')\n",
+            "(output_dir / 'metrics.json').write_text(json.dumps(metrics, indent=2))\n",
+            "print('Saved pipeline, predictions, and metrics to', output_dir.resolve())\n",
+            "try:\n    from google.colab import files\n    files.download(str(output_dir / 'trained_pipeline.joblib'))\n    files.download(str(output_dir / 'predictions.csv'))\n    files.download(str(output_dir / 'metrics.json'))\nexcept ImportError:\n    pass\n"]},
+    ]
+    return {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python", "version": "3"}}, "nbformat": 4, "nbformat_minor": 5}
 
 
 def infer_training_task(target):
@@ -162,6 +256,9 @@ def bounded_float(options, key, default, minimum, maximum):
 
 
 def train_dataset(data, target_column, task, algorithm, options):
+    if task not in {"auto", "classification", "regression", "clustering"}:
+        raise ValueError("Choose classification, regression, or clustering.")
+    data = data.replace([np.inf, -np.inf], np.nan).copy()
     if len(data) < 10:
         raise ValueError("Upload at least 10 data rows to train and evaluate a model.")
     if len(data) > 50000 or len(data.columns) > 100:
@@ -174,6 +271,7 @@ def train_dataset(data, target_column, task, algorithm, options):
     else:
         if target_column not in data.columns:
             raise ValueError("Select a target column for supervised training.")
+        missing_target_rows = int(data[target_column].isna().sum())
         clean = data.dropna(subset=[target_column]).copy()
         if len(clean) < 10:
             raise ValueError("The selected target has too few non-missing rows.")
@@ -185,6 +283,12 @@ def train_dataset(data, target_column, task, algorithm, options):
             raise ValueError("Choose classification, regression, or clustering.")
         if task == "classification" and y.nunique() < 2:
             raise ValueError("Classification needs at least two target classes.")
+        if task == "regression":
+            y = pd.to_numeric(y, errors="coerce")
+            if y.isna().any():
+                raise ValueError("Regression requires a numerical target column with no invalid values.")
+            if y.nunique() < 2:
+                raise ValueError("Regression needs at least two distinct numerical target values.")
     if features.shape[1] == 0:
         raise ValueError("There are no input features after selecting the target.")
     features = features.loc[:, features.nunique(dropna=True) > 1]
@@ -202,21 +306,43 @@ def train_dataset(data, target_column, task, algorithm, options):
     preprocessor = ColumnTransformer(transforms, remainder="drop")
     test_size = .2
     if task == "clustering":
-        if algorithm not in {"kmeans", "dbscan"}:
-            algorithm = "kmeans"
-        estimator = KMeans(n_clusters=max(2, min(bounded_int(options, "n_clusters", 3, 2, 100), max(2, len(features) - 1))), random_state=42, n_init=10) if algorithm == "kmeans" else DBSCAN(eps=bounded_float(options, "eps", .5, .01, 1000), min_samples=bounded_int(options, "min_samples", 5, 2, 1000))
+        if algorithm not in {"kmeans", "dbscan", "agglomerative", "gaussian_mixture"}:
+            raise ValueError("Choose KMeans, DBSCAN, Agglomerative, or Gaussian Mixture clustering.")
+        clusters = (bounded_int(options, "n_clusters", 3, 2, min(100, max(2, len(features) - 1)))
+                    if algorithm in {"kmeans", "agglomerative", "gaussian_mixture"} else None)
+        if algorithm == "kmeans":
+            estimator = KMeans(n_clusters=clusters, random_state=42, n_init=10)
+        elif algorithm == "dbscan":
+            if len(data) > 20000:
+                raise ValueError("DBSCAN is limited to 20,000 rows in this local workspace.")
+            estimator = DBSCAN(eps=bounded_float(options, "eps", .5, .01, 1000),
+                               min_samples=bounded_int(options, "min_samples", 5, 2, 1000))
+        elif algorithm == "agglomerative":
+            estimator = AgglomerativeClustering(n_clusters=clusters)
+        else:
+            estimator = GaussianMixture(n_components=clusters, random_state=42, reg_covar=1e-6)
         pipeline = Pipeline([("preprocess", preprocessor), ("model", estimator)])
         pipeline.fit(features)
-        labels = pipeline.predict(features) if algorithm == "kmeans" else pipeline.named_steps["model"].labels_
-        score = None
+        fitted_model = pipeline.named_steps["model"]
+        labels = fitted_model.labels_ if hasattr(fitted_model, "labels_") else fitted_model.predict(pipeline.named_steps["preprocess"].transform(features))
+        metric_values = {"silhouette_score": None, "davies_bouldin_index": None, "calinski_harabasz_score": None}
+        metric_note = None
         try:
             transformed = pipeline.named_steps["preprocess"].transform(features)
             if len(set(labels)) > 1 and len(set(labels)) < len(labels):
-                score = round(float(silhouette_score(transformed, labels, sample_size=min(2000, len(labels)), random_state=42)), 4)
-        except Exception:
-            pass
+                sample_limit = min(2000, len(labels))
+                metric_values["silhouette_score"] = round(float(silhouette_score(transformed, labels, sample_size=sample_limit, random_state=42)), 4)
+                if -1 not in labels:
+                    metric_values["davies_bouldin_index"] = round(float(davies_bouldin_score(transformed, labels)), 4)
+                    metric_values["calinski_harabasz_score"] = round(float(calinski_harabasz_score(transformed, labels)), 4)
+        except (ValueError, TypeError) as exc:
+            metric_note = f"Cluster metrics could not be calculated: {exc}"
+        cluster_labels, cluster_sizes = np.unique(labels, return_counts=True)
         report = {"task": task, "algorithm": algorithm, "rows": len(features), "features": list(features.columns),
-                  "metrics": {"clusters_found": int(len(set(labels)) - (1 if -1 in labels else 0)), "noise_rows": int(np.sum(np.asarray(labels) == -1)), "silhouette_score": score}}
+                  "metrics": {"clusters_found": int(len(set(labels)) - (1 if -1 in labels else 0)),
+                              "noise_rows": int(np.sum(np.asarray(labels) == -1)),
+                              "cluster_sizes": {str(label): int(count) for label, count in zip(cluster_labels, cluster_sizes)},
+                              **metric_values}, "metric_note": metric_note}
         predictions = pd.DataFrame({"cluster": labels})
         return pipeline, report, predictions
 
@@ -234,7 +360,10 @@ def train_dataset(data, target_column, task, algorithm, options):
         if len(test_idx) == 0:
             raise ValueError("Not enough rows for a chronological holdout.")
     else:
-        stratify = y if task == "classification" and y.value_counts().min() >= 2 and y.nunique() < len(y) * .5 else None
+        test_rows = int(np.ceil(len(y) * test_size))
+        train_rows = len(y) - test_rows
+        stratify = (y if task == "classification" and y.value_counts().min() >= 2
+                    and test_rows >= y.nunique() and train_rows >= y.nunique() else None)
         train_idx, test_idx = train_test_split(features.index, test_size=test_size, random_state=42, stratify=stratify)
     model = make_training_estimator(task, algorithm, options)
     pipeline = Pipeline([("preprocess", preprocessor), ("model", model)])
@@ -252,7 +381,8 @@ def train_dataset(data, target_column, task, algorithm, options):
                    "r2": round(float(r2_score(actual, predicted)), 4) if len(actual) > 1 else None}
     report = {"task": task, "algorithm": algorithm, "target": target_column, "rows": len(data),
               "train_rows": len(train_idx), "test_rows": len(test_idx), "split": "chronological" if chronological else "random holdout",
-              "features": list(features.columns), "metrics": metrics}
+              "features": list(features.columns), "dropped_missing_target_rows": missing_target_rows,
+              "metrics": metrics}
     predictions = pd.DataFrame({"actual": actual, "predicted": predicted}, index=test_idx).sort_index()
     return pipeline, report, predictions
 
@@ -309,7 +439,14 @@ def json_safe(value):
         return int(value)
 
     if isinstance(value, (np.floating,)):
-        return float(value)
+        number = float(value)
+        return number if np.isfinite(number) else None
+
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return value.isoformat()
+
+    if value is pd.NA or value is pd.NaT:
+        return None
 
     if isinstance(value, np.ndarray):
         return value.tolist()
@@ -1988,15 +2125,101 @@ def health():
     return jsonify({"ok": True, "service": "ModelGuard", "status": "ready"})
 
 
+@app.route("/landing", methods=["GET"])
+def landing():
+    """Public-facing marketing / product page for ModelGuard."""
+    return render_template("landing.html")
+
+
 @app.route("/", methods=["GET"])
 def home():
-    return render_template("home.html")
+    registered_models = build_model_registry(recent_training_runs(), TRAINING_MODEL_DIR)
+    saved_reports = recent_workflow_reports()
+    return render_template(
+        "home.html",
+        recent_models=registered_models[:3],
+        recent_reports=saved_reports[:3],
+        model_count=len(registered_models),
+        report_count=len(saved_reports),
+    )
+
+
+@app.route("/registry", methods=["GET"])
+def model_registry():
+    entries = build_model_registry(recent_training_runs(), TRAINING_MODEL_DIR)
+    return render_template("model_registry.html", models=entries)
+
+
+@app.route("/models/upload", methods=["GET", "POST"])
+def upload_model():
+    request.max_content_length = None  # no upload size limit
+    error = None
+    if request.method == "POST":
+        try:
+            model, metadata = load_existing_model(request.files.get("model_file"))
+            profile = detect_model_profile(model, metadata)
+            if not profile["supports_predict"]:
+                raise ValueError("This model does not expose a supported predict() method.")
+            input_shape = getattr(model, "input_shape", None)
+            if input_shape is None and isinstance(model, TFLiteModelAdapter):
+                input_shape = model.inputs[0].get("shape")
+            elif input_shape is None and isinstance(model, OnnxModelAdapter):
+                input_shape = model.inputs[0].shape
+            if input_shape is not None and len(input_shape) > 2:
+                raise ValueError(
+                    "This page supports tabular models with a single two-dimensional input. "
+                    "Use the image-testing workflow for image classifiers."
+                )
+            validation = {
+                "filename": Path(request.files["model_file"].filename).name,
+                "profile": profile,
+                "details": inspect_model(model, metadata, profile),
+                "explanation": (
+                    "Local feature explanations will be attempted after input data is provided. "
+                    "Availability depends on the model interface and installed optional packages."
+                ),
+            }
+        except Exception as exc:
+            error = public_error_message(exc)
+    return render_template("upload_model.html", validation=validation, error=error)
+
+
+@app.route("/reports", methods=["GET"])
+def reports_page():
+    return render_template("reports.html", reports=recent_workflow_reports())
+
+
+@app.route("/explain", methods=["GET"])
+def explain_prediction():
+    """Browse saved, real prediction analyses that can be reopened locally."""
+    return render_template("explain.html", reports=recent_explainable_reports())
+
+
+@app.route("/explain/<run_id>", methods=["GET"])
+def explain_saved_prediction(run_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", run_id):
+        abort(404)
+    path = WORKFLOW_REPORT_DIR / f"{run_id}.json"
+    if not path.is_file():
+        abort(404)
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        abort(404)
+    if result.get("run_id") != run_id or not isinstance(result.get("explainability"), dict):
+        abort(404)
+    return render_template("explain_result.html", result=result)
+
+
+@app.route("/documentation", methods=["GET"])
+def documentation_page():
+    return render_template("documentation.html")
 
 
 @app.route("/image-test", methods=["GET", "POST"])
 def image_test():
     # Bound this endpoint before accessing form/files, without changing CSV uploads.
-    request.max_content_length = 24 * 1024 * 1024
+    request.max_content_length = None  # no upload size limit
     try:
         from .image_testing import run_image_test
     except ImportError:
@@ -2011,14 +2234,36 @@ def image_test():
         "color_order": request.form.get("color_order", "rgb"),
         "output_interpretation": request.form.get("output_interpretation", "auto"),
         "true_label": request.form.get("true_label", ""),
+        "trained_image_model_id": request.form.get("trained_image_model_id", ""),
     }
     if request.method == "POST":
         try:
-            result = run_image_test(
-                request.files.get("model_file"), request.files.get("image_file"),
-                form_values["labels"], form_values["resize_strategy"], form_values["preprocessing"],
-                form_values["output_interpretation"], form_values["color_order"], form_values["true_label"]
-            )
+            if form_values["trained_image_model_id"]:
+                model_id = form_values["trained_image_model_id"]
+                if not re.fullmatch(r"[a-f0-9]{12}", model_id):
+                    raise ValueError("Choose a valid saved ModelGuard image model.")
+                model_dir = image_training.IMAGE_MODEL_DIR / model_id
+                metadata_path = model_dir / "metadata.json"
+                model_path = model_dir / "model.keras"
+                if not metadata_path.is_file() or not model_path.is_file():
+                    raise ValueError("The selected saved image model is unavailable.")
+                try:
+                    import tensorflow as tf
+                except ImportError as exc:
+                    raise ValueError("TensorFlow is required to test this saved Keras model. Install the image-training requirements and restart ModelGuard.") from exc
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                keras_model = tf.keras.models.load_model(model_path, compile=False, safe_mode=True)
+                try:
+                    from .image_testing import run_trained_keras_image_test
+                except ImportError:
+                    from image_testing import run_trained_keras_image_test
+                result = run_trained_keras_image_test(keras_model, metadata, request.files.get("image_file"), form_values["true_label"])
+            else:
+                result = run_image_test(
+                    request.files.get("model_file"), request.files.get("image_file"),
+                    form_values["labels"], form_values["resize_strategy"], form_values["preprocessing"],
+                    form_values["output_interpretation"], form_values["color_order"], form_values["true_label"]
+                )
             # Reflect any exact-model profile that corrected incompatible submitted settings.
             form_values["preprocessing"] = result["preprocessing_used"]
             form_values["resize_strategy"] = result["resize_strategy_used"]
@@ -2026,7 +2271,99 @@ def image_test():
             form_values["output_interpretation"] = result["output_interpretation_used"]
         except Exception as exc:
             error = public_error_message(exc)
-    return render_template("image_test.html", result=result, error=error, form_values=form_values)
+    return render_template("image_test.html", result=result, error=error, form_values=form_values,
+                           trained_image_models=image_training.list_trained_image_models())
+
+
+@app.route("/image-training", methods=["GET"])
+def image_training_page():
+    return render_template("image_training.html")
+
+
+@app.route("/image-training/inspect", methods=["POST"])
+def image_training_inspect():
+    request.max_content_length = None  # no upload size limit
+    try:
+        validation_fraction = float(request.form.get("validation_percent", "10")) / 100
+        test_fraction = float(request.form.get("test_percent", "10")) / 100
+        profile = image_training.prepare_image_dataset(request.files.get("dataset"), validation_fraction, test_fraction)
+        return jsonify(profile)
+    except Exception as exc:
+        return jsonify({"error": public_error_message(exc)}), 400
+
+
+@app.route("/image-training/start", methods=["POST"])
+def image_training_start():
+    request.max_content_length = None  # no upload size limit
+    try:
+        config = request.form.to_dict()
+        config.pop("dataset_id", None)
+        job = image_training.create_training_job(request.form.get("dataset_id", ""), config,
+                                                 request.files.get("local_weights"))
+        return jsonify(job), 202
+    except Exception as exc:
+        return jsonify({"error": public_error_message(exc)}), 400
+
+
+@app.route("/image-training/jobs/<job_id>/status", methods=["GET"])
+def image_training_status(job_id):
+    return jsonify(image_training.get_training_job(job_id))
+
+
+@app.route("/image-training/jobs/<job_id>/cancel", methods=["POST"])
+def image_training_cancel(job_id):
+    return jsonify(image_training.cancel_training_job(job_id))
+
+
+@app.route("/image-training/code", methods=["GET"])
+def image_training_code():
+    return send_file(image_training.WORKER_PATH, mimetype="text/plain; charset=utf-8")
+
+
+@app.route("/image-training/jobs/<job_id>/code", methods=["GET"])
+def image_training_download_code(job_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", job_id):
+        abort(404)
+    return send_file(image_training.WORKER_PATH, as_attachment=True,
+                     download_name="modelguard_image_training.py", mimetype="text/x-python")
+
+
+@app.route("/image-training/jobs/<job_id>/config", methods=["GET"])
+def image_training_download_config(job_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", job_id):
+        abort(404)
+    path = image_training.IMAGE_JOB_DIR / job_id / "config.json"
+    if not path.is_file():
+        abort(404)
+    config = json.loads(path.read_text(encoding="utf-8"))
+    if config.get("local_weights_file"):
+        config["local_weights_file"] = Path(config["local_weights_file"]).name
+    for key in ("dataset_dir", "job_dir", "model_dir"):
+        config.pop(key, None)
+    payload = json.dumps(config, indent=2).encode("utf-8")
+    return send_file(io.BytesIO(payload), mimetype="application/json", as_attachment=True,
+                     download_name=f"image_training_{job_id}_config.json")
+
+
+@app.route("/image-training/jobs/<job_id>/report", methods=["GET"])
+def image_training_download_report(job_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", job_id):
+        abort(404)
+    path = image_training.IMAGE_MODEL_DIR / job_id / "metadata.json"
+    if not path.is_file():
+        abort(404)
+    return send_file(path, mimetype="application/json", as_attachment=True,
+                     download_name=f"image_training_{job_id}_report.json")
+
+
+@app.route("/image-training/models/<model_id>/download", methods=["GET"])
+def image_training_download_model(model_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", model_id):
+        abort(404)
+    path = image_training.IMAGE_MODEL_DIR / model_id / "model.keras"
+    if not path.is_file():
+        abort(404)
+    return send_file(path, as_attachment=True, download_name=f"modelguard_image_{model_id}.keras")
 
 
 @app.errorhandler(413)
@@ -2034,9 +2371,11 @@ def upload_too_large(_error):
     if request.endpoint == "image_test":
         return render_template(
             "image_test.html", result=None,
-            error="The combined upload is too large. Keep the model and image under 24 MB total.",
+            error="The combined upload is too large.",
             form_values={"labels": "", "resize_strategy": "", "preprocessing": "auto", "color_order": "rgb", "output_interpretation": "auto", "true_label": ""}
         ), 413
+    if request.endpoint in {"image_training_inspect", "image_training_start"}:
+        return jsonify({"error": "Upload too large."}), 413
     return "Upload too large.", 413
 
 
@@ -2048,7 +2387,7 @@ def check_model():
     feature_columns = request.form.get("feature_columns", "")
     selected_row = request.form.get("selected_row", "1")
     task_override = request.form.get("task_override", "")
-    trusted_training_id = request.form.get("trusted_training_id", "")
+    trusted_training_id = request.form.get("trusted_training_id", request.args.get("trusted_training_id", ""))
     if request.method == "POST":
         try:
             result = run_workflow(
@@ -2061,15 +2400,194 @@ def check_model():
         "check.html", result=result, error=error,
         target_column=target_column, feature_columns=feature_columns,
         selected_row=selected_row, task_override=task_override,
+        trusted_training_id=trusted_training_id,
         training_runs=recent_training_runs()
     )
 
 
-@app.route("/train", methods=["GET", "POST"])
+@app.route("/datasets", methods=["GET"])
+def datasets_page():
+    return render_template("datasets.html", result=None, error=None, kind=request.args.get("kind", "tabular"))
+
+
+@app.route("/datasets/inspect", methods=["POST"])
+def inspect_dataset():
+    request.max_content_length = None  # no upload size limit
+    kind = request.form.get("kind", "tabular")
+    result = None
+    error = None
+    try:
+        result = inspect_dataset_upload(request.files.get("dataset_file"), kind)
+    except Exception as exc:
+        error = public_error_message(exc)
+    return render_template("datasets.html", result=result, error=error, kind=kind)
+
+
+@app.route("/train", methods=["GET"])
 def train_model():
+    return render_template("training_types.html")
+
+
+@app.route("/train/supervised", methods=["GET"])
+def supervised_task_selection():
+    return render_template("supervised_tasks.html")
+
+
+@app.route("/train/unsupervised", methods=["GET", "POST"])
+def unsupervised_task_selection():
+    request.max_content_length = None  # no upload size limit
+    result = None
+    error = None
+    task = request.values.get("task", "clustering")
+    algorithm = request.values.get("algorithm", "kmeans")
+    if request.method == "POST":
+        try:
+            data = read_tabular_upload(request.files.get("dataset"), "Dataset")
+            options = {key: request.form.get(key) for key in ("n_clusters", "eps", "min_samples", "seed", "perplexity", "n_neighbors", "contamination")}
+            result = run_unsupervised(data, task, algorithm, options)
+        except Exception as exc:
+            error = public_error_message(exc)
+    return render_template("unsupervised_tasks.html", task=task, algorithm=algorithm, result=result, error=error)
+
+
+@app.route("/train/reinforcement", methods=["GET", "POST"])
+def reinforcement_task_selection():
+    request.max_content_length = None  # no upload size limit
     error = None
     result = None
-    initial_task = request.form.get("task", "auto")
+    form = {
+        "environment": request.values.get("environment", "FrozenLake-v1"),
+        "map_size": request.values.get("map_size", "4x4"),
+        "slippery": request.values.get("slippery", "true"),
+        "episodes": request.values.get("episodes", "1000"),
+        "evaluation_episodes": request.values.get("evaluation_episodes", "50"),
+        "seed": request.values.get("seed", "42"),
+        "learning_rate": request.values.get("learning_rate", ".8"),
+        "discount": request.values.get("discount", ".95"),
+        "epsilon": request.values.get("epsilon", "1"),
+        "epsilon_min": request.values.get("epsilon_min", ".05"),
+        "epsilon_decay": request.values.get("epsilon_decay", ".995"),
+    }
+    if request.method == "POST":
+        request.max_content_length = None  # no upload size limit
+        try:
+            payload = _rl_payload(form)
+            result = run_isolated_gym(payload)
+            run_id = uuid.uuid4().hex[:12]
+            result.update({"run_id": run_id, "created_at": datetime.now().isoformat(timespec="seconds")})
+            RL_MODEL_DIR.mkdir(parents=True, exist_ok=True)
+            RL_REPORT_DIR.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(RL_MODEL_DIR / f"{run_id}.npz", q_table=np.asarray(result["q_table"], dtype=np.float64))
+            report = {"run_id": run_id, "created_at": result["created_at"], "model_name": "Tabular Q-learning",
+                      "task": "reinforcement_learning", "environment": payload["environment"],
+                      "summary": result["summary"], "training_reward_history": result["training_returns"],
+                      "evaluation_returns": result["evaluation_returns"], "episode_lengths": result["episode_lengths"]}
+            (RL_REPORT_DIR / f"{run_id}.json").write_text(json.dumps(json_safe(report), indent=2), encoding="utf-8")
+            result["reward_plot"] = _series_plot_points(result["training_returns"][-500:])
+        except Exception as exc:
+            error = public_error_message(exc)
+    return render_template("reinforcement_tasks.html", form=form, result=result,
+                           error=error, agents=recent_rl_runs())
+
+
+def _rl_payload(form):
+    if form["environment"] != "FrozenLake-v1":
+        raise ValueError("Only the allowlisted FrozenLake-v1 environment can be run.")
+    if form["map_size"] not in {"4x4", "8x8"}:
+        raise ValueError("Choose a supported FrozenLake map size.")
+    payload = {
+        "mode": "train", "environment": "FrozenLake-v1", "map_size": form["map_size"],
+        "slippery": form["slippery"] == "true",
+        "episodes": bounded_rl_int(form["episodes"], "Training episodes", 10, 5000),
+        "evaluation_episodes": bounded_rl_int(form["evaluation_episodes"], "Evaluation episodes", 10, 200),
+        "seed": bounded_rl_int(form["seed"], "Random seed", 0, 2_147_483_647),
+        "learning_rate": bounded_rl_float(form["learning_rate"], "Learning rate", 0.01, 1),
+        "discount": bounded_rl_float(form["discount"], "Discount factor", 0, 1),
+        "epsilon": bounded_rl_float(form["epsilon"], "Initial exploration", 0, 1),
+        "epsilon_min": bounded_rl_float(form["epsilon_min"], "Minimum exploration", 0, 1),
+        "epsilon_decay": bounded_rl_float(form["epsilon_decay"], "Exploration decay", 0.9, 1),
+    }
+    if payload["epsilon_min"] > payload["epsilon"]:
+        raise ValueError("Minimum exploration cannot exceed initial exploration.")
+    return payload
+
+
+def _series_plot_points(values, width=560, height=170):
+    if not values:
+        return []
+    values = np.asarray(values, dtype=float)
+    lo, hi = float(values.min()), float(values.max())
+    span = max(hi - lo, 1e-9)
+    if len(values) > 250:
+        indexes = np.linspace(0, len(values) - 1, 250, dtype=int)
+        values = values[indexes]
+    return [{"x": round(20 + width * index / max(len(values) - 1, 1), 2),
+             "y": round(10 + height * (1 - (value - lo) / span), 2)}
+            for index, value in enumerate(values)]
+
+
+@app.route("/train/reinforcement/evaluate/<run_id>", methods=["POST"])
+def evaluate_rl_agent(run_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", run_id):
+        abort(404)
+    error = None
+    result = None
+    try:
+        metadata_path = RL_REPORT_DIR / f"{run_id}.json"
+        model_path = RL_MODEL_DIR / f"{run_id}.npz"
+        if not metadata_path.is_file() or not model_path.is_file():
+            abort(404)
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        with np.load(model_path, allow_pickle=False) as saved:
+            q_table = saved["q_table"]
+        form = {"environment": metadata["environment"],
+                "map_size": metadata["summary"]["map_size"],
+                "slippery": str(metadata["summary"]["random_slippery"]).lower(),
+                "episodes": "10", "evaluation_episodes": request.form.get("evaluation_episodes", "50"),
+                "seed": request.form.get("seed", "42"), "learning_rate": ".8", "discount": ".95",
+                "epsilon": "1", "epsilon_min": ".05", "epsilon_decay": ".995"}
+        payload = _rl_payload(form)
+        payload.update({"mode": "evaluate", "episodes": 0, "q_table": q_table.tolist()})
+        result = run_isolated_gym(payload)
+        run_id = uuid.uuid4().hex[:12]
+        result.update({"run_id": run_id, "created_at": datetime.now().isoformat(timespec="seconds"),
+                       "summary": {**result["summary"], "trained_agent": metadata["run_id"],
+                                   "training_episodes": metadata.get("summary", {}).get("training_episodes", 0)}})
+        RL_REPORT_DIR.mkdir(parents=True, exist_ok=True)
+        report = {"run_id": run_id, "created_at": result["created_at"], "model_name": "Tabular Q-learning (saved agent)",
+                  "task": "reinforcement_learning", "environment": payload["environment"],
+                  "summary": result["summary"], "training_reward_history": [],
+                  "evaluation_returns": result["evaluation_returns"], "episode_lengths": result["episode_lengths"]}
+        (RL_REPORT_DIR / f"{run_id}.json").write_text(json.dumps(json_safe(report), indent=2), encoding="utf-8")
+        result["reward_plot"] = _series_plot_points(result["evaluation_returns"])
+    except Exception as exc:
+        if isinstance(exc, HTTPException):
+            raise
+        error = public_error_message(exc)
+        form = {"environment": "FrozenLake-v1", "map_size": "4x4", "slippery": "true",
+                "episodes": "1000", "evaluation_episodes": "50", "seed": "42",
+                "learning_rate": ".8", "discount": ".95", "epsilon": "1",
+                "epsilon_min": ".05", "epsilon_decay": ".995"}
+    return render_template("reinforcement_tasks.html", form=form, result=result,
+                           error=error, agents=recent_rl_runs())
+
+
+@app.route("/train/reinforcement/download/<run_id>")
+def download_rl_agent(run_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", run_id):
+        abort(404)
+    path = RL_MODEL_DIR / f"{run_id}.npz"
+    if not path.is_file():
+        abort(404)
+    return send_file(path, as_attachment=True, download_name=f"modelguard_qtable_{run_id}.npz")
+
+
+@app.route("/train/tabular", methods=["GET", "POST"])
+def tabular_training():
+    request.max_content_length = None  # no upload size limit
+    error = None
+    result = None
+    initial_task = request.form.get("task", request.args.get("task", "auto"))
     if initial_task not in {"auto", "classification", "regression", "clustering"}:
         initial_task = "auto"
     initial_mode = request.form.get("mode", "beginner")
@@ -2082,9 +2600,9 @@ def train_model():
             mode = request.form.get("mode", "beginner")
             if mode not in {"beginner", "advanced"}:
                 raise ValueError("Choose Beginner or Advanced setup mode.")
-            dataset = read_csv_upload(request.files.get("dataset"), "Training dataset")
+            dataset = read_tabular_upload(request.files.get("dataset"), "Training dataset")
             if dataset.empty or len(dataset.columns) < 2:
-                raise ValueError("The CSV needs at least one feature column and data rows.")
+                raise ValueError("The dataset needs at least one feature column and data rows.")
             defaults = {
                 "n_estimators": "150", "max_depth": "", "n_clusters": "3", "eps": ".5",
                 "min_samples": "5", "split": "random", "time_column": "", "layers": "64,32",
@@ -2093,6 +2611,11 @@ def train_model():
             options = dict(defaults)
             if mode == "advanced":
                 options.update({key: request.form.get(key, default) for key, default in defaults.items()})
+            elif request.form.get("task") == "clustering":
+                # Clustering has no target-driven beginner defaults; honor the
+                # explicitly selected cluster parameters even in the simple form.
+                options.update({key: request.form[key] for key in ("n_clusters", "eps", "min_samples")
+                                if key in request.form})
             pipeline, report, predictions = train_dataset(
                 dataset, request.form.get("target", ""), request.form.get("task", "auto"),
                 request.form.get("algorithm", "auto"), options)
@@ -2107,22 +2630,71 @@ def train_model():
                            "model_file": model_path.name, "prediction_file": predictions_path.name})
             report_path.write_text(json.dumps(json_safe(report), indent=2), encoding="utf-8")
             predictions.to_csv(predictions_path, index=True, index_label="row")
-            result = report
+            return redirect(url_for("training_result", run_id=run_id))
         except Exception as exc:
+            app.logger.exception("Training request failed")
             error = public_error_message(exc)
     return render_template("train.html", error=error, result=result,
-                           history=recent_training_runs(), initial_task=initial_task,
-                           initial_mode=initial_mode, initial_algorithm=initial_algorithm,
-                           initial_target=initial_target)
+                       history=recent_training_runs(), initial_task=initial_task,
+                       initial_mode=initial_mode, initial_algorithm=initial_algorithm,
+                       initial_target=initial_target)
+
+
+@app.route("/train/results/<run_id>", methods=["GET"])
+def training_result(run_id):
+    if not re.fullmatch(r"[a-f0-9]{12}", run_id):
+        abort(404)
+    report_path = TRAINING_RUN_DIR / f"{run_id}.json"
+    model_path = TRAINING_MODEL_DIR / f"{run_id}.joblib"
+    predictions_path = TRAINING_RUN_DIR / f"{run_id}_predictions.csv"
+    if not all(path.is_file() for path in (report_path, model_path, predictions_path)):
+        abort(404)
+    try:
+        result = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        abort(404)
+    if result.get("run_id") != run_id:
+        abort(404)
+    return render_template("train.html", error=None, result=result,
+                           history=recent_training_runs(), initial_task=result.get("task", "auto"),
+                           initial_mode="beginner", initial_algorithm=result.get("algorithm", "auto"),
+                           initial_target=result.get("target", ""))
 
 
 @app.route("/train/preview", methods=["POST"])
 def preview_training_data():
+    request.max_content_length = None  # no upload size limit
     try:
-        data = read_csv_upload(request.files.get("dataset"), "Training dataset")
+        data = read_tabular_upload(request.files.get("dataset"), "Training dataset")
         if data.empty or len(data.columns) < 2:
             raise ValueError("The CSV needs at least two columns and some data rows.")
         return jsonify(training_profile(data))
+    except Exception as exc:
+        app.logger.exception("Training dataset inspection failed")
+        return jsonify({"error": public_error_message(exc)}), 400
+
+
+@app.route("/train/notebook", methods=["POST"])
+def download_training_notebook():
+    request.max_content_length = None  # no upload size limit
+    try:
+        dataset = read_tabular_upload(request.files.get("dataset"), "Training dataset")
+        if dataset.empty or len(dataset.columns) < 2:
+            raise ValueError("The dataset needs at least one feature column and data rows.")
+        mode = request.form.get("mode", "beginner")
+        defaults = {
+            "n_estimators": "150", "max_depth": "", "n_clusters": "3", "eps": ".5",
+            "min_samples": "5", "split": "random", "time_column": "", "layers": "64,32",
+            "activation": "relu", "learning_rate": ".001", "batch_size": "32",
+            "epochs": "200", "dropout": ".0001"}
+        options = dict(defaults)
+        if mode == "advanced":
+            options.update({key: request.form.get(key, default) for key, default in defaults.items()})
+        notebook = build_training_notebook(request.form.get("task", "auto"),
+            request.form.get("algorithm", "auto"), request.form.get("target", ""), options)
+        payload = json.dumps(notebook, ensure_ascii=False, indent=2).encode("utf-8")
+        return send_file(io.BytesIO(payload), mimetype="application/x-ipynb+json",
+                         as_attachment=True, download_name="modelguard_training.ipynb")
     except Exception as exc:
         return jsonify({"error": public_error_message(exc)}), 400
 
@@ -2141,6 +2713,97 @@ def download_training_file(run_id, kind):
     return send_file(paths[kind][0], as_attachment=True, download_name=paths[kind][1])
 
 
+def recent_workflow_reports(limit=None):
+    """Read saved inspection reports for dashboard and reports-page summaries."""
+    reports = []
+    if WORKFLOW_REPORT_DIR.exists():
+        paths = sorted(WORKFLOW_REPORT_DIR.glob("[a-f0-9]*.json"),
+                       key=lambda item: item.stat().st_mtime, reverse=True)
+        for path in paths:
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+                run_id = item.get("run_id", "")
+                if not re.fullmatch(r"[a-f0-9]{12}", run_id) or path.stem != run_id:
+                    continue
+                reports.append({
+                    "run_id": run_id,
+                    "created_at": item.get("created_at", "Unknown"),
+                    "model_name": item.get("model_name", "Unknown model"),
+                    "task": (item.get("model_profile") or {}).get("task_label", "Unknown task"),
+                    "verdict": item.get("verdict", "Saved evaluation"),
+                    "rows": item.get("rows", "Unknown"),
+                })
+            except (OSError, ValueError, TypeError):
+                continue
+            if limit is not None and len(reports) >= limit:
+                break
+    if RL_REPORT_DIR.exists():
+        for path in RL_REPORT_DIR.glob("[a-f0-9]*.json"):
+            try:
+                item = json.loads(path.read_text(encoding="utf-8"))
+                run_id = item.get("run_id", "")
+                if not re.fullmatch(r"[a-f0-9]{12}", run_id) or path.stem != run_id:
+                    continue
+                summary = item.get("summary", {})
+                reports.append({"run_id": run_id, "created_at": item.get("created_at", "Unknown"),
+                                "model_name": item.get("model_name", "Tabular Q-learning"),
+                                "task": "Reinforcement learning", "verdict": f"Success rate {summary.get('success_rate', 0):.0%}",
+                                "rows": summary.get("evaluation_episodes", 0)})
+            except (OSError, ValueError, TypeError):
+                continue
+    reports.sort(key=lambda item: item.get("created_at", ""), reverse=True)
+    return reports[:limit] if limit is not None else reports
+
+
+def recent_explainable_reports():
+    """Return only saved prediction runs that include a tabular explanation result."""
+    reports = []
+    if not WORKFLOW_REPORT_DIR.exists():
+        return reports
+    paths = sorted(WORKFLOW_REPORT_DIR.glob("[a-f0-9]*.json"),
+                   key=lambda item: item.stat().st_mtime, reverse=True)
+    for path in paths:
+        try:
+            item = json.loads(path.read_text(encoding="utf-8"))
+            run_id = item.get("run_id", "")
+            if (not re.fullmatch(r"[a-f0-9]{12}", run_id) or path.stem != run_id
+                    or not isinstance(item.get("explainability"), dict)):
+                continue
+            reports.append({
+                "run_id": run_id,
+                "created_at": item.get("created_at", "Unknown"),
+                "model_name": item.get("model_name", "Unknown model"),
+                "task": (item.get("model_profile") or {}).get("task_label", "Unknown task"),
+                "prediction": item.get("selected_prediction", "Unavailable"),
+                "method": (item.get("explainability") or {}).get("local_method", "No local method available"),
+            })
+        except (OSError, ValueError, TypeError):
+            continue
+    return reports
+
+
+def recent_rl_runs():
+    """List saved Q tables whose report metadata and artifact both exist."""
+    agents = []
+    if not RL_REPORT_DIR.exists() or not RL_MODEL_DIR.exists():
+        return agents
+    for path in sorted(RL_REPORT_DIR.glob("[a-f0-9]*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            item = json.loads(path.read_text(encoding="utf-8"))
+            run_id = item.get("run_id", "")
+            if (not re.fullmatch(r"[a-f0-9]{12}", run_id) or path.stem != run_id
+                    or not (RL_MODEL_DIR / f"{run_id}.npz").is_file()):
+                continue
+            agents.append({"run_id": run_id, "environment": item.get("environment", "FrozenLake-v1"),
+                           "created_at": item.get("created_at", ""),
+                           "summary": item.get("summary", {})})
+            if len(agents) >= 10:
+                break
+        except (OSError, ValueError, TypeError):
+            continue
+    return agents
+
+
 def recent_training_runs():
     history = []
     if TRAINING_RUN_DIR.exists():
@@ -2156,8 +2819,12 @@ def recent_training_runs():
 
 @app.route("/download/report/<run_id>")
 def download_report(run_id):
-    safe_run_id = Path(run_id).stem
+    if not re.fullmatch(r"[a-f0-9]{12}", run_id):
+        abort(404)
+    safe_run_id = run_id
     path = WORKFLOW_REPORT_DIR / f"{safe_run_id}.json"
+    if not path.exists():
+        path = RL_REPORT_DIR / f"{safe_run_id}.json"
     if not path.exists():
         abort(404)
     return send_file(path, as_attachment=True, download_name=f"{safe_run_id}.json")

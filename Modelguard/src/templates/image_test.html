@@ -10,17 +10,18 @@
 <body>
 <header class="top"><div class="brand"><span class="mark">M</span>ModelGuard</div><nav style="display:flex;gap:16px"><a class="back" href="{{ url_for('home') }}">← Home</a><a class="back" href="{{ url_for('check_model') }}">Model checking →</a></nav></header>
 <main class="wrap">
-<div class="head"><div class="eyebrow">IMAGE MODEL TESTING WORKSPACE</div><h1>Test a terrain image classifier</h1><p>Run one JPG, JPEG, or PNG image through a TensorFlow Lite model. Image measurements, model behaviour, and prediction validation are reported separately.</p></div>
-<form class="card" method="post" enctype="multipart/form-data"><div class="grid">
-<div class="field"><label for="model_file">TensorFlow Lite model (.tflite)</label><input id="model_file" name="model_file" type="file" accept=".tflite,application/octet-stream" required><div class="hint">Maximum 20 MB. Pickle and joblib model uploads are not accepted.</div></div>
-<div class="field"><label for="image_file">Terrain image</label><input id="image_file" name="image_file" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" required><div class="hint">JPG, JPEG, or PNG; maximum 8 MB and 20 megapixels.</div></div>
+<div class="head"><div class="eyebrow">IMAGE MODEL TESTING WORKSPACE</div><h1>Test an image classifier</h1><p>Run a JPG, JPEG, or PNG through a TensorFlow Lite model or a Keras classifier trained in ModelGuard. Image measurements, model behaviour, and prediction validation are reported separately.</p></div>
+<form class="card" method="post" action="{{ url_for('image_test') }}" enctype="multipart/form-data" novalidate><div class="grid">
+<div class="field"><label for="model_file">TensorFlow Lite model (.tflite)</label><input id="model_file" name="model_file" type="file" accept=".tflite,application/octet-stream"><div class="hint">Maximum 20 MB. Pickle and joblib model uploads are not accepted.</div></div>
+<div class="field"><label for="trained_image_model_id">Or use a saved ModelGuard Keras model</label><select id="trained_image_model_id" name="trained_image_model_id"><option value="">Upload a TFLite model above</option>{% for model in trained_image_models %}<option value="{{ model.model_id }}" {% if form_values.trained_image_model_id == model.model_id %}selected{% endif %}>{{ model.architecture|replace('_',' ')|title }} · {{ model.class_names|join(', ') }}</option>{% endfor %}</select><div class="hint">The saved class names and preprocessing are loaded from the training metadata.</div></div>
+<div class="field"><label for="image_file">Terrain image</label><input id="image_file" name="image_file" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png"><div class="hint">JPG, JPEG, or PNG; maximum 8 MB and 20 megapixels.</div></div>
 <div class="field wide"><label for="labels">Class labels in model output order (optional)</label><textarea id="labels" name="labels" placeholder="Building&#10;Desert&#10;Grass&#10;Vegetation&#10;Water">{{ form_values.labels }}</textarea><div class="hint">Enter labels in the exact model output order. If unknown, leave blank to use generic Class 0, Class 1… labels.</div></div>
-<div class="field"><label for="resize_strategy">Image resize method</label><select id="resize_strategy" name="resize_strategy" required><option value="" {% if not form_values.resize_strategy %}selected{% endif %}>Choose resize method</option><option value="stretch" {% if form_values.resize_strategy == 'stretch' %}selected{% endif %}>Resize whole image (stretch)</option><option value="center_crop" {% if form_values.resize_strategy == 'center_crop' %}selected{% endif %}>Center crop to square, then resize</option></select><div class="hint">Select the method used during training. Both use bilinear interpolation.</div></div>
+<div class="field"><label for="resize_strategy">Image resize method</label><select id="resize_strategy" name="resize_strategy"><option value="" {% if not form_values.resize_strategy %}selected{% endif %}>Choose resize method</option><option value="stretch" {% if form_values.resize_strategy == 'stretch' %}selected{% endif %}>Resize whole image (stretch)</option><option value="center_crop" {% if form_values.resize_strategy == 'center_crop' %}selected{% endif %}>Center crop to square, then resize</option></select><div class="hint">Select the method used during training. Both use bilinear interpolation.</div></div>
 <div class="field"><label for="color_order">Color channel order</label><select id="color_order" name="color_order"><option value="rgb" {% if form_values.color_order == 'rgb' %}selected{% endif %}>RGB</option><option value="bgr" {% if form_values.color_order == 'bgr' %}selected{% endif %}>BGR</option></select><div class="hint">Must match the model's training input pipeline.</div></div>
 <div class="field"><label for="preprocessing">Pixel range at model input</label><select id="preprocessing" name="preprocessing" required><option value="auto" {% if form_values.preprocessing == 'auto' %}selected{% endif %}>Infer from integer input quantization</option><option value="raw" {% if form_values.preprocessing == 'raw' %}selected{% endif %}>Raw pixels (0–255)</option><option value="unit" {% if form_values.preprocessing == 'unit' %}selected{% endif %}>Scale pixels to 0–1</option><option value="minus_one_one" {% if form_values.preprocessing == 'minus_one_one' %}selected{% endif %}>Scale pixels to −1–1</option></select><div class="hint">Float models need a known training-time setting.</div></div>
 <div class="field"><label for="output_interpretation">Output interpretation</label><select id="output_interpretation" name="output_interpretation" required><option value="auto" {% if form_values.output_interpretation == 'auto' %}selected{% endif %}>Auto-check probability vector, otherwise raw scores</option><option value="probabilities" {% if form_values.output_interpretation == 'probabilities' %}selected{% endif %}>Class probabilities</option><option value="logits" {% if form_values.output_interpretation == 'logits' %}selected{% endif %}>Logits (apply softmax for comparison)</option><option value="scores" {% if form_values.output_interpretation == 'scores' %}selected{% endif %}>Raw scores (meaning unknown)</option></select><div class="hint">Already probability-shaped vectors are not softmaxed again.</div></div>
 <div class="field"><label for="true_label">Known correct label (optional)</label><input id="true_label" name="true_label" value="{{ form_values.true_label }}" placeholder="Must match one configured class label"><div class="hint">This checks one prediction only; it does not measure model accuracy.</div></div>
-</div><button class="submit" type="submit">Test Image</button>{% if error %}<div class="error" role="alert"><b>Could not test image.</b> {{ error }}</div>{% endif %}</form>
+</div><div id="submit-feedback" class="hint" role="status" aria-live="polite"></div><button class="submit" type="submit">Test Image</button>{% if error %}<div class="error" role="alert"><b>Could not test image.</b> {{ error }}</div>{% endif %}</form>
 {% if result %}
 <nav class="analysis-tabs" aria-label="Analysis sections"><a href="#prediction">Prediction</a><a href="#diagnostics">Inference diagnostics</a><a href="#colour-analysis">Colour analysis</a><a href="#texture-analysis">Texture analysis</a><a href="#shape-analysis">Shape and edges</a><a href="#model-explanation">Model explanation</a><a href="#controlled-experiments">Controlled experiments</a><a href="#reliability-report">Reliability report</a></nav>
 <section id="prediction" class="panel analysis-section"><div class="eyebrow">INFERENCE COMPLETE</div><h2>{{ result.predicted_class }}</h2><div class="result"><div><img class="preview" src="{{ result.image_preview }}" alt="Original uploaded terrain image"><div class="hint">{{ result.image_name }} · {{ result.image_analysis.width }} × {{ result.image_analysis.height }} pixels · {{ result.image_analysis.channels }} RGB channels</div></div><div>
@@ -37,4 +38,64 @@
 <article id="reliability-report" class="panel analysis-section"><h2>Reliability report</h2><h3>Prediction validation</h3><div class="kv"><strong>Ground truth</strong><span>{% if result.true_label %}{{ result.true_label }} · {% if result.truth_match %}matches the prediction{% else %}does not match the prediction{% endif %}{% else %}No label supplied; correctness is unknown{% endif %}</span></div><h3>Inference checks</h3>{% for check in result.technical_checks %}<div class="kv"><strong>Checked</strong><span>{{ check }}</span></div>{% endfor %}<div class="kv"><strong>Compatibility</strong><span>One-input, one-output TFLite classifier with a single class-score vector.</span></div><div class="kv"><strong>Limits</strong><span>Output label order and training preprocessing require external verification. One label comparison is not an accuracy metric. Image measurements do not prove which features the model uses.</span></div></article>
 </div>
 {% endif %}
-</main><script>document.querySelector('form').addEventListener('submit',()=>{const button=document.querySelector('.submit');button.disabled=true;button.textContent='Testing image…';});</script></body></html>
+</main><script>
+document.addEventListener('submit', async (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !form.matches('.card[enctype="multipart/form-data"]')) return;
+
+  event.preventDefault();
+  const model = form.elements.namedItem('model_file').files[0];
+  const trainedModel = form.elements.namedItem('trained_image_model_id').value;
+  const image = form.elements.namedItem('image_file').files[0];
+  const feedback = form.querySelector('#submit-feedback');
+  const button = form.querySelector('.submit');
+  const setError = (message) => {
+    feedback.className = 'error';
+    feedback.setAttribute('role', 'alert');
+    feedback.textContent = message;
+  };
+  const modelExtension = model?.name.split('.').pop().toLowerCase();
+  const imageExtension = image?.name.split('.').pop().toLowerCase();
+
+  if (!trainedModel && !model) return setError('Choose a TensorFlow Lite model or select a saved ModelGuard Keras model.');
+  if (!trainedModel && modelExtension !== 'tflite') return setError('Unsupported model file. Choose a .tflite model.');
+  if (!image) return setError('Choose a JPG, JPEG, or PNG test image first.');
+  if (!['jpg', 'jpeg', 'png'].includes(imageExtension)) return setError('Unsupported image file. Choose a JPG, JPEG, or PNG image.');
+  if (!trainedModel && !form.elements.namedItem('resize_strategy').value) return setError('Choose the image resize method used during model training.');
+
+  feedback.className = 'hint';
+  feedback.setAttribute('role', 'status');
+  feedback.textContent = 'Testing image...';
+  button.disabled = true;
+  button.textContent = 'Testing image...';
+  try {
+    const response = await fetch(form.action, {
+      method: form.method.toUpperCase(),
+      body: new FormData(form),
+      headers: { Accept: 'text/html' }
+    });
+    const html = await response.text();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const nextMain = parsed.querySelector('main.wrap');
+    const currentMain = document.querySelector('main.wrap');
+    if (!nextMain || !currentMain) throw new Error(`The server returned an unreadable response (HTTP ${response.status}).`);
+    currentMain.replaceWith(nextMain);
+    if (!response.ok && !nextMain.querySelector('[role="alert"]')) {
+      const formError = nextMain.querySelector('form');
+      if (formError) {
+        const error = document.createElement('div');
+        error.className = 'error';
+        error.setAttribute('role', 'alert');
+        error.textContent = `The request failed (HTTP ${response.status}). Please check the files and try again.`;
+        formError.append(error);
+      }
+    }
+    const message = nextMain.querySelector('[role="alert"], #prediction h2');
+    message?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Test Image';
+    setError(error instanceof Error ? `Could not test image: ${error.message}` : 'Could not test image because the server request failed.');
+  }
+});
+</script></body></html>

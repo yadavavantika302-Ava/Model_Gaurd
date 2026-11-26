@@ -7,7 +7,7 @@ ModelGuard is a local Flask app with separate workspaces for tabular model check
 1. Install the core packages with `python -m pip install -r requirements.txt`.
 2. For `.tflite` inference, install a compatible runtime in the same Python environment. For example, `python -m pip install ai-edge-litert` or install TensorFlow if your Python version/platform supports it.
 3. On Windows, run `run_offline_app.bat`.
-4. Open <http://127.0.0.1:5000> and choose a workflow.
+4. On this computer, open <http://127.0.0.1:5000> and choose a workflow. To connect from another device on the same network, open `http://<computer-ip>:5000` using this computer's IPv4 address from `ipconfig`.
 
 The dashboard provides separate routes for **Upload Model**, **Make Prediction**, **Explain Prediction**, **Train a Model**, **My Models**, **Datasets**, **Reports**, and **Documentation**. `/explain` lists saved tabular model checks that can be reopened at `/explain/<run-id>`; explanations are rendered from the saved inference result. Image explanations appear on the image test results page and are not persisted in this report list.
 
@@ -74,8 +74,10 @@ Install TensorFlow in a 64-bit Python 3.10–3.13 environment. For example, from
 ```powershell
 py -3.13 -m pip install -r requirements.txt
 py -3.13 -m pip install -r requirements-image-training.txt
-py -3.13 -m flask --app src.app run --host 127.0.0.1 --port 5000
+py -3.13 -m flask --app src.app run --host 0.0.0.0 --port 5000
 ```
+
+Binding to `0.0.0.0` makes the app available to devices that can reach this computer on the local network. It does not publish the app to the public internet. Windows Firewall may ask to allow Python on a private network.
 
 Native Windows TensorFlow runs on CPU; for CUDA GPU training use a supported WSL2/Linux setup. ModelGuard reports GPU detection from TensorFlow but does not claim that the device was used for every operation.
 

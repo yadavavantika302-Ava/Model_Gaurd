@@ -20,7 +20,7 @@ py -3.13 -m pip install -r requirements-optional.txt
 .\run_offline_app.bat
 ```
 
-Then open <http://127.0.0.1:5000> in your browser. Image model training with TensorFlow requires the additional `requirements-image-training.txt` dependencies; see the detailed guide for setup.
+Then open <http://127.0.0.1:5000> on this computer. To connect from another device on the same network, use `http://<computer-ip>:5000`; find the computer's IPv4 address with `ipconfig`. Image model training with TensorFlow requires the additional `requirements-image-training.txt` dependencies; see the detailed guide for setup.
 
 ## Documentation
 
